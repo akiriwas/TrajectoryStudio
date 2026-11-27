@@ -3,7 +3,19 @@ import { Play, Pause, RotateCcw, FastForward, Rewind } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import { j2000SecToUtcIso } from '../../physics/validation/tleParser';
 
-const WARP_STEPS = [-5000, -1000, -200, -50, -10, 1, 10, 50, 200, 1000, 5000, 20000];
+const BASE_WARP_STEPS = [-5000, -1000, -200, -50, -10, 1, 10, 50, 200, 1000, 5000, 20000];
+const MULTI_BODY_WARP_STEPS = [
+  -500_000, -50_000, -10_000, -1000, -200, -50, 1, 50, 200, 1000, 10_000, 20_000, 100_000, 500_000,
+  1_000_000,
+];
+
+function formatWarp(warp: number): string {
+  const abs = Math.abs(warp);
+  const sign = warp < 0 ? '-' : '';
+  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(abs % 1_000_000 === 0 ? 0 : 1)}M×`;
+  if (abs >= 10_000) return `${sign}${Math.round(abs / 1000)}k×`;
+  return `${warp}×`;
+}
 
 function formatMet(elapsedSec: number): string {
   const sign = elapsedSec < 0 ? '-' : '+';
@@ -19,6 +31,7 @@ function formatMet(elapsedSec: number): string {
 export const PlaybackBar: React.FC = () => {
   const scenarioEpochSec = useTrajectoryStore((s) => s.doc.scenarioEpochSec);
   const physicsModelId = useTrajectoryStore((s) => s.doc.physicsModelId);
+  const bodySystemId = useTrajectoryStore((s) => s.doc.bodySystemId);
   const simTimeSec = useTrajectoryStore((s) => s.viewport.simTimeSec);
   const isPlaying = useTrajectoryStore((s) => s.viewport.isPlaying);
   const timeWarp = useTrajectoryStore((s) => s.viewport.timeWarp);
@@ -26,11 +39,13 @@ export const PlaybackBar: React.FC = () => {
   const resetTime = useTrajectoryStore((s) => s.resetTime);
   const setTimeWarp = useTrajectoryStore((s) => s.setTimeWarp);
 
+  const warpSteps = bodySystemId === 'earth_only' ? BASE_WARP_STEPS : MULTI_BODY_WARP_STEPS;
+
   const stepWarp = (dir: -1 | 1) => {
-    const idx = WARP_STEPS.findIndex((w) => w >= timeWarp);
-    const cur = idx === -1 ? WARP_STEPS.length - 1 : idx;
-    const next = Math.max(0, Math.min(WARP_STEPS.length - 1, cur + dir));
-    setTimeWarp(WARP_STEPS[next]!);
+    const idx = warpSteps.findIndex((w) => w >= timeWarp);
+    const cur = idx === -1 ? warpSteps.length - 1 : idx;
+    const next = Math.max(0, Math.min(warpSteps.length - 1, cur + dir));
+    setTimeWarp(warpSteps[next]!);
   };
 
   return (
@@ -104,7 +119,7 @@ export const PlaybackBar: React.FC = () => {
           color: timeWarp < 0 ? 'var(--accent-warning)' : 'var(--accent-primary)',
         }}
       >
-        {timeWarp}×
+        {formatWarp(timeWarp)}
       </div>
 
       <span className="h-4 w-px" style={{ background: 'var(--border-strong)' }} />

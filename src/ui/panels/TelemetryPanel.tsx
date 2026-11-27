@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import { computeDerivedView } from '../../state/selectors';
-import { getBody, RAD_TO_DEG } from '../../physics/constants/bodies';
+import { getBody, CELESTIAL_BODIES, RAD_TO_DEG } from '../../physics/constants/bodies';
+import type { BodyId } from '../../physics/types';
 import { computeOrbitDeltas } from '../../physics/maneuvers/analytics';
 import { getReferenceUrl } from '../../reference/referenceData';
 import { MathFormula } from '../components/MathFormula';
@@ -108,13 +109,15 @@ export const TelemetryPanel: React.FC = () => {
   const hovered = useTrajectoryStore((s) => s.viewport.hoveredElement);
   const active = useTrajectoryStore((s) => s.viewport.activeElement);
   const activeBurnAxis = useTrajectoryStore((s) => s.viewport.activeBurnAxis);
+  const setFocusBody = useTrajectoryStore((s) => s.setFocusBody);
+  const setSimTime = useTrajectoryStore((s) => s.setSimTime);
 
   const view = useMemo(
     () => computeDerivedView(doc, simTimeSec, baselineGhost, numericalCache),
     [doc, simTimeSec, baselineGhost, numericalCache]
   );
 
-  const body = getBody(doc.primaryBodyId);
+  const body = getBody(view.activeBodyId);
   const coe = view.elements;
   const focusKey = active ?? hovered;
 
@@ -124,9 +127,17 @@ export const TelemetryPanel: React.FC = () => {
 
   const comparison = useMemo(() => {
     const lastSeg = view.segments[view.segments.length - 1];
-    if (lastSeg && lastSeg.segmentIndex > view.activeSegmentIndex) {
+    if (
+      lastSeg &&
+      lastSeg.segmentIndex > view.activeSegmentIndex &&
+      lastSeg.bodyId === view.activeSegment.bodyId
+    ) {
+      const label =
+        doc.physicsModelId === 'patched_conics' && view.evaluatedNodes.length === 0
+          ? 'Post-Flyby vs. Current Orbit'
+          : 'Post-Burn vs. Current Orbit';
       return {
-        label: 'Post-Burn vs. Current Orbit',
+        label,
         deltas: computeOrbitDeltas(view.activeSegment.elements, lastSeg.elements, body),
       };
     }
@@ -273,6 +284,144 @@ export const TelemetryPanel: React.FC = () => {
               </p>
             </div>
           </div>
+        )}
+
+        {/* Patched Conics Active SOI & Flyby Analytics Card (M4b Advanced Mode) */}
+        {doc.physicsModelId === 'patched_conics' && (
+          <section
+            data-testid="patched-conics-card"
+            className="space-y-2 rounded-lg border p-2.5 text-xs"
+            style={{
+              borderColor: 'var(--accent-prograde)',
+              background: 'color-mix(in srgb, var(--accent-prograde) 10%, var(--surface-elevated))',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-bold uppercase tracking-wider"
+                style={{ color: 'var(--accent-prograde)' }}
+              >
+                Patched Conics · Active SOI
+              </span>
+              <span
+                data-testid="active-soi-badge"
+                className="rounded px-1.5 py-0.5 font-mono text-[10px] font-bold"
+                style={{
+                  background: 'var(--bg-canvas)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {body.name} SOI
+              </span>
+            </div>
+
+            {view.flybys.length > 0 ? (
+              view.flybys.map((fb, idx) => {
+                const targetName = CELESTIAL_BODIES[fb.bodyId].name;
+                return (
+                  <div
+                    key={`${fb.bodyId}-${idx}`}
+                    className="space-y-1.5 rounded-md border p-2 text-[11px]"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-canvas)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {targetName} Hyperbolic Flyby
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFocusBody(fb.bodyId);
+                            setSimTime(fb.enterEpochSec + (fb.exitEpochSec ? (fb.exitEpochSec - fb.enterEpochSec) * 0.5 : 3600));
+                          }}
+                          data-testid={`jump-flyby-${fb.bodyId}`}
+                          className="rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+                          style={{
+                            borderColor: 'var(--accent-prograde)',
+                            color: 'var(--accent-prograde)',
+                          }}
+                        >
+                          Inspect Flyby
+                        </button>
+                      </div>
+                    </div>
+                    <dl className="grid grid-cols-2 gap-1 font-mono text-[10px]">
+                      <div>
+                        <dt style={{ color: 'var(--text-muted)' }}>Flyby Pe Alt</dt>
+                        <dd className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          {fb.periapsisAltKm.toFixed(0)} km
+                        </dd>
+                      </div>
+                      <div>
+                        <dt style={{ color: 'var(--text-muted)' }}>Excess Speed (v∞)</dt>
+                        <dd className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          {(fb.vInfinityMps / 1000).toFixed(2)} km/s
+                        </dd>
+                      </div>
+                      <div>
+                        <dt style={{ color: 'var(--text-muted)' }}>Turning Angle (δ)</dt>
+                        <dd className="font-semibold" style={{ color: 'var(--accent-prograde)' }}>
+                          {fb.turningAngleDeg.toFixed(1)}°
+                        </dd>
+                      </div>
+                      <div>
+                        <dt style={{ color: 'var(--text-muted)' }}>Gravity Assist Δv</dt>
+                        <dd className="font-semibold" style={{ color: 'var(--accent-warning)' }}>
+                          {fb.deltaVAssistMps !== null
+                            ? `${(fb.deltaVAssistMps / 1000).toFixed(2)} km/s`
+                            : 'In SOI'}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                );
+              })
+            ) : (
+              <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                No child SOI encounter on current trajectory. Adjust orbit or add a burn node to intercept a target body’s SOI sphere.
+              </p>
+            )}
+
+            {view.soiEvents.length > 0 && (
+              <div className="space-y-1 text-[10px]">
+                {view.soiEvents.slice(0, 4).map((ev, idx) => {
+                  const toId = (ev.metadata?.toBody as BodyId | undefined) ?? ev.bodyId;
+                  const fromId = (ev.metadata?.fromBody as BodyId | undefined) ?? ev.bodyId;
+                  const dtDays = (ev.epochSec - doc.scenarioEpochSec) / 86_400;
+                  return (
+                    <button
+                      key={`${ev.kind}-${ev.epochSec}-${idx}`}
+                      type="button"
+                      onClick={() => setSimTime(ev.epochSec)}
+                      className="flex w-full items-center justify-between rounded px-2 py-1 text-left transition-opacity hover:opacity-90"
+                      style={{ background: 'var(--bg-canvas)' }}
+                    >
+                      <span
+                        className="font-semibold"
+                        style={{
+                          color:
+                            ev.kind === 'soi_enter'
+                              ? 'var(--accent-prograde)'
+                              : 'var(--accent-warning)',
+                        }}
+                      >
+                        {ev.kind === 'soi_enter'
+                          ? `SOI Enter → ${CELESTIAL_BODIES[toId].name}`
+                          : `SOI Exit ${CELESTIAL_BODIES[fromId].name} → ${CELESTIAL_BODIES[toId].name}`}
+                      </span>
+                      <span className="font-mono" style={{ color: 'var(--text-muted)' }}>
+                        T+{dtDays.toFixed(1)}d
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         )}
 
         {/* J2 Oblateness Precession Readout (M4a Advanced Mode) */}

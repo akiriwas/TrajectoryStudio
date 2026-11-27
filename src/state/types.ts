@@ -8,11 +8,13 @@ import type {
   OrbitalElements,
   PhysicsModelId,
   StateVector,
+  TrajectoryEvent,
   TrajectorySegment,
   Vec3,
 } from '../physics/types';
 import type { ErrorClass } from '../physics/validation/sanitize';
 import type { EvaluatedManeuverNode } from '../physics/maneuvers/ledger';
+import type { FlybyAnalytics } from '../physics/propagators/patchedConics';
 
 export type LockKey =
   | 'coe.a'
@@ -54,6 +56,7 @@ export interface OverlayVisibilityConfig {
   readonly vectorsRV: boolean;
   readonly vectorsHE: boolean;
   readonly labels: boolean;
+  readonly soiSpheres: boolean;
 }
 
 export interface StructuredAppError {
@@ -107,6 +110,7 @@ export interface RuntimeViewportState {
   cameraFrame: 'inertial' | 'corotating';
   cameraPreset: CameraPresetId;
   cameraPresetNonce: number;
+  focusBodyId: BodyId;
   overlays: OverlayVisibilityConfig;
   activeDrawer: 'none' | 'lessons' | 'educator' | 'presets' | 'share';
   groundTrackOpen: boolean;
@@ -118,12 +122,15 @@ export interface RuntimeViewportState {
 
 export interface DerivedSimulationView {
   readonly currentState: StateVector;
+  readonly activeBodyId: BodyId;
   readonly elements: OrbitalElements;
   readonly activeSegmentIndex: number;
   readonly activeSegment: TrajectorySegment;
   readonly segments: readonly TrajectorySegment[];
   readonly evaluatedNodes: readonly EvaluatedManeuverNode[];
   readonly totalDvMps: number;
+  readonly soiEvents: readonly TrajectoryEvent[];
+  readonly flybys: readonly FlybyAnalytics[];
   readonly baselineGhostSegment: TrajectorySegment | null;
   readonly pinnedGhostSegments: readonly { snapshot: OrbitSnapshot; segment: TrajectorySegment }[];
   readonly targetGhostSegment: TrajectorySegment | null;
@@ -161,6 +168,7 @@ export type SimulationCommand =
       targetGhost?: OrbitSnapshot | null;
     }
   | { type: 'SET_MODE'; mode: 'basic' | 'advanced' }
+  | { type: 'SWITCH_BODY_SYSTEM'; bodySystemId: BodySystemId }
   | { type: 'SWITCH_PHYSICS_MODEL'; modelId: PhysicsModelId }
   | { type: 'IMPORT_TLE'; tleText: string }
   | { type: 'CONVERT_SGP4_TO_SANDBOX'; targetModel?: 'keplerian' | 'j2_rk45' }

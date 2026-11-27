@@ -133,11 +133,27 @@ export class BodyMesh {
     this.group.add(this.spinAxisLine);
   }
 
-  update(body: CelestialBody, simTimeSec: number, theme: 'dark' | 'light', palette: SceneThemePalette): void {
+  update(
+    body: CelestialBody,
+    simTimeSec: number,
+    theme: 'dark' | 'light',
+    palette: SceneThemePalette,
+    options?: {
+      applyObliquity?: boolean;
+      visualRadiusScale?: number;
+    }
+  ): void {
     if (this.lastTheme !== theme || this.lastBodyId !== body.id) {
       this.texture?.dispose();
       this.texture = createBodyCanvasTexture(body, palette);
       this.material.map = this.texture;
+      if (body.id === 'sun') {
+        this.material.emissive.setHex(0xf59e0b);
+        this.material.emissiveIntensity = theme === 'dark' ? 0.85 : 0.45;
+      } else {
+        this.material.emissive.setHex(0x000000);
+        this.material.emissiveIntensity = 0;
+      }
       this.material.needsUpdate = true;
 
       this.atmosphere.visible = theme === 'dark' && Boolean(body.atmosphereColor);
@@ -147,6 +163,12 @@ export class BodyMesh {
       this.lastTheme = theme;
       this.lastBodyId = body.id;
     }
+
+    const rScale = options?.visualRadiusScale ?? 1;
+    this.group.scale.setScalar(rScale);
+
+    // Phase 1.5 §2.1 Obliquity Discipline: visual axial tilt applies ONLY in Solar System Ecliptic J2000 mode
+    this.group.rotation.x = options?.applyObliquity ? body.obliquityRad : 0;
 
     const theta = primeMeridianAngle(body, simTimeSec);
     this.sphere.rotation.y = theta;

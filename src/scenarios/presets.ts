@@ -3,6 +3,7 @@ import { CELESTIAL_BODIES, DEG_TO_RAD } from '../physics/constants/bodies';
 import { elementsToStateVector } from '../physics/kepler/coe';
 import { parseTleText } from '../physics/validation/tleParser';
 import { propagateSgp4State } from '../physics/propagators/sgp4Adapter';
+import { buildTargetedFlybyInitialState } from '../physics/ephemeris/encounters';
 
 const EARTH = CELESTIAL_BODIES.earth;
 
@@ -16,10 +17,11 @@ export const SAMPLE_ISS_TLE = {
 export interface RealWorldPreset {
   readonly id: string;
   readonly name: string;
-  readonly category: 'LEO' | 'MEO' | 'GEO' | 'HEO / Transfer';
+  readonly category: 'LEO' | 'MEO' | 'GEO' | 'HEO / Transfer' | 'Multi-Body';
   readonly tagline: string;
   readonly educationNote: string;
   readonly recommendedGroundTrack?: boolean;
+  readonly recommendedTimeWarp?: number;
   createDocument(): SimulationDocument;
 }
 
@@ -279,6 +281,126 @@ export const REAL_WORLD_PRESETS: readonly RealWorldPreset[] = [
         bodySystemId: 'earth_only',
         primaryBodyId: 'earth',
         physicsModelId: 'keplerian',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-lunar-flyby',
+    name: 'Lunar Flyby & Gravity Assist (Patched Conics)',
+    category: 'Multi-Body',
+    tagline: 'Earth–Moon · Real Moon SOI (66,180 km) · Hyperbolic Flyby',
+    educationNote:
+      'Departing Earth into the Moon’s Sphere of Influence! Watch the trajectory bend sharply around the Moon (switch Camera Focus to Moon for a zero-jitter close-up of the hyperbolic flyby and turning angle δ).',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 20_000,
+    createDocument() {
+      const st = buildTargetedFlybyInitialState({
+        systemId: 'earth_moon',
+        targetBodyId: 'moon',
+        periapsisEpochSec: 4.5 * 86_400,
+        periapsisAltitudeMeters: 4_500_000,
+        vInfinityMps: 1_050,
+        trailingSide: -1,
+        leadTimeSec: 3.5 * 86_400,
+      });
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-lunar-flyby',
+          title: 'Earth–Moon Lunar Flyby (Patched Conics)',
+          instructions:
+            'Active Patched Conics in Earth–Moon mode! Press Space to watch the spacecraft enter the Moon’s translucent SOI sphere, swing behind the Moon for a gravity assist, and exit back into Earth’s SOI. Use the Focus pill to jump to Moon view.',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: st.epochSec,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-mars-transfer',
+    name: 'Earth → Mars Interplanetary Encounter',
+    category: 'Multi-Body',
+    tagline: 'Solar System Ecliptic J2000 · Mars SOI (577,000 km) · 25.2° Obliquity',
+    educationNote:
+      'Heliocentric Ecliptic J2000 transfer intercepting Mars’s Sphere of Influence. Crossing into Mars’s SOI performs an exact Ecliptic ↔ Mars Equatorial (25.19° tilt) coordinate transform!',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 500_000,
+    createDocument() {
+      const st = buildTargetedFlybyInitialState({
+        systemId: 'solar_system',
+        targetBodyId: 'mars',
+        periapsisEpochSec: 210 * 86_400,
+        periapsisAltitudeMeters: 4_000_000,
+        vInfinityMps: 3_200,
+        trailingSide: -1,
+        leadTimeSec: 180 * 86_400,
+      });
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-mars-transfer',
+          title: 'Earth → Mars Interplanetary Encounter (Patched Conics)',
+          instructions:
+            'Heliocentric Ecliptic J2000 Patched Conics! Click Focus → Mars to inspect the hyperbolic Mars encounter up close with floating-origin rendering, or press Space at 500,000× warp to fly the 180-day cruise.',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: st.epochSec,
+        bodySystemId: 'solar_system',
+        primaryBodyId: 'sun',
+        physicsModelId: 'patched_conics',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-jupiter-flyby',
+    name: 'Jupiter Gravity-Assist Slingshot',
+    category: 'Multi-Body',
+    tagline: 'Solar System · Jupiter SOI (48.2M km) · Massive Δv Assist',
+    educationNote:
+      'Voyager-style trailing flyby behind Jupiter! Jupiter’s immense gravity bends the spacecraft’s trajectory by a wide turning angle δ = 2·arcsin(1/e), stealing a tiny fraction of Jupiter’s momentum for a huge free heliocentric Δv boost.',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 500_000,
+    createDocument() {
+      const st = buildTargetedFlybyInitialState({
+        systemId: 'solar_system',
+        targetBodyId: 'jupiter',
+        periapsisEpochSec: 260 * 86_400,
+        periapsisAltitudeMeters: 4 * CELESTIAL_BODIES.jupiter.radius,
+        vInfinityMps: 8_500,
+        trailingSide: -1,
+        leadTimeSec: 220 * 86_400,
+      });
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-jupiter-flyby',
+          title: 'Jupiter Gravity-Assist Slingshot (Patched Conics)',
+          instructions:
+            'Watch the heliocentric trajectory bend sharply inside Jupiter’s giant SOI sphere! Check the Flyby Analytics card on the right for the exact turning angle δ and free heliocentric Δv boost.',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: st.epochSec,
+        bodySystemId: 'solar_system',
+        primaryBodyId: 'sun',
+        physicsModelId: 'patched_conics',
         initialState: st,
         maneuverLedger: [],
         pinnedGhosts: [],

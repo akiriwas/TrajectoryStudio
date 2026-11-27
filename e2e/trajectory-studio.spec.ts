@@ -197,4 +197,50 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('M4b: runs Earth–Moon Lunar Flyby & Solar System Mars Encounter Patched Conics with floating-origin focus switching', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.goto('/');
+
+    // 1. Enable Advanced Mode & load Earth–Moon Lunar Flyby (Patched Conics)
+    await page.getByTestId('toggle-advanced-mode').click();
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-lunar-flyby').click();
+
+    await expect(page.getByTestId('patched-conics-card')).toBeVisible();
+    await expect(page.getByTestId('patched-conics-card')).toContainText('Moon Hyperbolic Flyby');
+    await expect(page.getByTestId('focus-body-bar')).toBeVisible();
+    await expect(page.getByTestId('active-soi-badge')).toHaveText('Earth SOI');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: 'test-results/m4b-earth-moon-flyby.png' });
+
+    // 2. Click "Inspect Flyby" -> jumps into Moon's SOI & focuses Moon floating-origin camera!
+    await page.getByTestId('jump-flyby-moon').click();
+    await expect(page.getByTestId('active-soi-badge')).toHaveText('Moon SOI');
+    await expect(page.getByTestId('conic-badge')).toContainText('HYPERBOLIC');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: 'test-results/m4b-moon-soi-closeup.png' });
+
+    // 3. Load Earth -> Mars Interplanetary Encounter (Solar System Ecliptic J2000)
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-mars-transfer').click();
+    await expect(page.getByTestId('patched-conics-card')).toContainText('Mars Hyperbolic Flyby');
+    await expect(page.getByTestId('active-soi-badge')).toHaveText('Sun SOI');
+    await expect(page.getByTestId('focus-body-mars')).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: 'test-results/m4b-solar-mars-encounter.png' });
+
+    // 4. Inspect Mars Flyby (Ecliptic -> Mars Equatorial 25.19° obliquity)
+    await page.getByTestId('jump-flyby-mars').click();
+    await expect(page.getByTestId('active-soi-badge')).toHaveText('Mars SOI');
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

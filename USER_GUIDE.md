@@ -128,10 +128,14 @@ TrajectoryStudio includes **7 progressive, hands-on lessons** with live toleranc
 
 ---
 
-## 7. Advanced Mode: Real-World Presets, TLE / SGP4 & $J_2$ Precession
+## 7. Advanced Mode: Real-World Presets, TLE / SGP4, $J_2$ Precession & Patched Conics
 
 Click the **Basic / Advanced** toggle in the top bar to unlock **Advanced Mode** (revealing the **`Presets / TLE`** drawer):
-- **Real-World Orbit Library:** One-click presets for **ISS (SGP4)**, **Sun-Synchronous ($J_2$ Precession)**, **Hubble**, **GPS (MEO)**, **GEO**, **Molniya (Critical Inclination $63.43^\circ$)**, **GTO**, and **Translunar Injection**.
+- **Celestial Body Systems & Hierarchical Patched Conics:** Switch seamlessly between **Earth Only**, **Earth–Moon**, and **Solar System (Ecliptic J2000)**!
+  - In **Earth–Moon**, the Moon's orbit, Ascending/Descending Nodes (`Moon AN` / `Moon DN`), and translucent Sphere of Influence (`66,180 km`) render continuously.
+  - In **Solar System**, Venus, Earth, Mars, and Jupiter orbit in Heliocentric Ecliptic J2000 with planetary axial obliquities and exact Ecliptic $\leftrightarrow$ Equatorial coordinate transforms at SOI entry/exit.
+  - Use the **Focus Body Pill** in the top-left of the viewport (or **Inspect Flyby** in the right-panel Patched Conics card) to shift the floating-origin camera onto Moon, Mars, or Jupiter for zero-jitter hyperbolic flyby inspection, complete with turning angle $\delta = 2\arcsin(1/e)$, $v_\infty$, and gravity-assist $\Delta v$.
+- **Real-World & Multi-Body Orbit Library:** One-click presets for **ISS (SGP4)**, **Sun-Synchronous ($J_2$ Precession)**, **Hubble**, **GPS (MEO)**, **GEO**, **Molniya ($63.43^\circ$)**, **GTO**, **Lunar Flyby & Gravity Assist**, **Earth $\rightarrow$ Mars Encounter**, **Jupiter Gravity-Assist Slingshot**, and **Translunar Injection**.
 - **NORAD TLE Import (Vallado SGP4):** Paste any 2-line or 3-line TLE (with strict modulo-10 checksum validation). SGP4 orbits display read-only osculating elements and stale-epoch warnings ($> 14\text{ days}$); click **Convert Snapshot to Sandbox Orbit** anytime to extract $(\vec{r}, \vec{v})$ for free COE editing or maneuver planning.
 - **$J_2$ Oblateness Numerical Engine (Web Worker RK45):** Switch between analytical Two-Body Keplerian and numerical $J_2$ gravity to observe real-time nodal precession ($\dot{\Omega}$) and apsidal drift ($\dot{\omega}$) off the main UI thread. Try loading **Sun-Synchronous Orbit**, increasing Time Warp to `20000×`, and watching the orbit precess off the static Keplerian ghost!
 
@@ -186,5 +190,5 @@ Click the **Basic / Advanced** toggle in the top bar to unlock **Advanced Mode**
 
 ## 8. Roadmap & Upcoming Features
 
-- **Milestone 1–3 *(Current — Live)*:** Interactive 3D viewport, Universal Variable Kepler physics, 6 COE playground with hover spotlighting, KSP-style 3D VNB Maneuver Planner, Live KaTeX Math Bridge, Comparison Deltas, resizable Offline 2D Ground-Track Map, **7 Guided Interactive Lessons** (including Moving-Target Rendezvous), **Educator Scenario Builder** with control locks, and **Stateless URL / `.trajectory.json` Sharing**.
-- **Milestone 4 *(Next — Advanced Mode)*:** Real-world satellite presets, TLE / SGP4 propagator, $J_2$ oblateness precession (Web Worker), Earth–Moon & Solar System Patched Conics, and CR3BP / Lagrange Points ($L_1$–$L_5$).
+- **Milestone 1–4b *(Current — Live)*:** Interactive 3D viewport, Universal Variable Kepler physics, 6 COE playground with hover spotlighting, KSP-style 3D VNB Maneuver Planner, Live KaTeX Math Bridge + Anchored Reference Guide, Comparison Deltas, resizable Offline Natural Earth 110m 2D Ground-Track Map, **7 Guided Interactive Lessons** (including Moving-Target Rendezvous), **Educator Scenario Builder**, **Stateless URL / `.trajectory.json` Sharing**, **Advanced Mode** with real-world presets, **Vallado SGP4 TLEs**, **$J_2$ RK45 Web Worker**, and **Hierarchical Patched Conics (Earth–Moon & Solar System Ecliptic J2000)**.
+- **Milestone 4c *(Next — Advanced Mode)*:** Idealized CR3BP / General N-Body integration (RK45 + Yoshida symplectic), stationary Lagrange Points ($L_1$–$L_5$), and Co-Rotating Frame camera.
