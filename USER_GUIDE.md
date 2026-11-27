@@ -98,7 +98,7 @@ When a node is selected, its 6 orthogonal **VNB (KSP)** handles appear in 3D spa
 
 - **Comparison Deltas (Right Panel):** Whenever a maneuver node is planned or a ghost orbit is pinned/active, the right panel automatically computes live **$\Delta Pe$, $\Delta Ap$, $\Delta T$, $\Delta i$, $\Delta e$, and $\Delta\varepsilon$**.
 - **Live Math Tab & Interactive Reference Guide (Right Panel):** Click **Live Math** to inspect real-time KaTeX-rendered astrodynamics equations (Vis-Viva, Specific Energy, Kepler's 3rd Law, Angular Momentum, Polar Conic equation, and VNB flight-path angle notes) populated with live values from your orbit. **Click any readout card in Intuition & Data, any equation header, or any variable chip (`μ`, `r`, `a`, `p`, `e`, `ν`, `γ`)** to open a dedicated Equations & Variables Reference tab scrolled directly to that concept's plain-English explanation and intuition tip.
-- **Synchronized 2D Ground Track (`Ground Track` button or `G`):** Opens a collapsible equirectangular map at the bottom showing your sub-satellite point, visibility horizon circle, past track, configurable future tracks (`1×`–`3×` orbits), and pinned ghost ground tracks—100% offline with bundled coastlines. **Drag the horizontal divider bar** between the 3D view and Ground Track to resize their relative heights (or double-click it to reset).
+- **Synchronized 2D Ground Track (`Ground Track` button or `G`):** Opens a collapsible `2:1` **Natural Earth 110m Equirectangular (Plate Carrée)** world map (with interior borders, spherical anti-meridian clipping, and matching 3D Earth texture) at the bottom showing your sub-satellite point, visibility horizon circle, past track, configurable future tracks (`1×`–`3×` orbits), and pinned ghost ground tracks—100% offline. For non-Earth bodies (Moon, Mars, Venus, Jupiter), renders a clean body-tinted lat/lon graticule. **Drag the horizontal divider bar** between the 3D view and Ground Track to resize their relative heights (or double-click it to reset).
 
 ---
 
@@ -145,23 +145,23 @@ Click the **Basic / Advanced** toggle in the top bar to unlock **Advanced Mode**
 
 - **Automatic Baseline Ghost:** Whenever you drag a slider, your original orbit stays visible as a **dashed ghost curve** until you release—making cause-and-effect unmistakable.
 - **Pin Comparison Ghosts:** Click **Pin Current** (bottom of the left panel) to snapshot up to 5 reference orbits and keep them overlaid while you experiment.
-- **Overlays Menu (Top-Left):** Switch between **Full Geometry** and **Minimal** presets, or toggle individual guides (Equatorial Plane, Orbital Plane fill, Vernal Equinox $\Upsilon$, Line of Nodes, Line of Apsides, Angle Arcs, $\vec{r}/\vec{v}$ vectors, $\vec{h}/\vec{e}$ vectors, and 3D Labels).
+- **Overlays Menu (Top-Left):** Switch between **Full Geometry** and **Minimal** presets, or toggle individual guides (Equatorial Plane, Orbital Plane fill, Vernal Equinox $\Upsilon$, Line of Nodes, Line of Apsides, Angle Arcs, $\vec{r}/\vec{v}$ vectors, $\vec{h}/\vec{e}$ vectors, **SOI Spheres**, and 3D Labels).
 - **Playback & Time Warp (Bottom Center):**
-  - **Play / Pause** (**`Space`**) animates the spacecraft and Earth's sidereal rotation.
-  - **Rewind / Fast-Forward** adjusts signed time-warp from `-5000×` (reverse time) to `+20000×`.
+  - **Play / Pause** (**`Space`**) animates the spacecraft and planetary/lunar motion.
+  - **Rewind / Fast-Forward** adjusts signed time-warp from `-5000×` to `+20000×` in single-body mode (and up to **`-500k×` to `+1M×`** in multi-body Earth–Moon and Solar System modes).
   - **Reset Time** rewinds the clock to the initial epoch without losing your orbit edits.
   - **Auto-Pause on Edit:** Dragging a slider while playing temporarily pauses the clock so the spacecraft never fights your drag, then resumes on release.
 
 ---
 
-## 5. Classroom, Presentation & Print-Friendly Light Mode
+## 9. Classroom, Presentation & Print-Friendly Light Mode
 
 - **Light Diagram Mode (`Light` / `Dark` button in Top Bar):** Switches between **Mission-Control Dark Space** and **High-Contrast Print-Friendly Light Diagram Mode** (clean off-white paper background, dark technical ink lines, crisp labels—ideal for lecture slides, projectors, and lab reports).
 - **Presentation Mode (`Present` button or `P`):** Hides the left and right panels for an uncluttered full-screen 3D demonstration view.
 
 ---
 
-## 6. Keyboard Shortcuts
+## 10. Keyboard Shortcuts
 
 | Shortcut | Action |
 | :--- | :--- |
@@ -175,7 +175,7 @@ Click the **Basic / Advanced** toggle in the top bar to unlock **Advanced Mode**
 
 ---
 
-## 7. Four Quick Experiments to Try Right Now
+## 11. Five Quick Experiments to Try Right Now
 
 1. **Watch Kepler's 2nd Law in Action:**
    Set **Eccentricity ($e$)** to `0.60`, press **`Space`** to play, and watch the green velocity vector $\vec{v}$ and **Speed ($v$)** on the right panel surge dramatically as the spacecraft whips around **Periapsis (`Pe`)** and slows to a crawl at **Apoapsis (`Ap`)**.
@@ -185,10 +185,12 @@ Click the **Basic / Advanced** toggle in the top bar to unlock **Advanced Mode**
    Click **Pin Current**, then slowly drag **Eccentricity ($e$)** past `1.00` to `1.45`. Watch the ellipse stretch open into a hyperbola, notice how $a$ turns negative and $v_\infty$ appears, and press **`Ctrl + Z`** to snap back cleanly.
 4. **Understand Orbital Degeneracies:**
    Drag **Eccentricity ($e$)** down to `0.000` (watch `Pe`/`Ap` disappear and read the $\omega$ note), then drag **Inclination ($i$)** to `0.0°` (watch `AN`/`DN` disappear and read the $\Omega$ note).
+5. **Inspect a Lunar or Jupiter Gravity-Assist Flyby (Advanced Mode):**
+   Toggle **Advanced** $\rightarrow$ open **Presets / TLE** $\rightarrow$ load **Lunar Flyby & Gravity Assist** or **Jupiter Gravity-Assist Slingshot**. Watch the emerald SOI encounter segment bend around the target body, check the turning angle $\delta$ and free gravity-assist $\Delta v$, and click **Inspect Flyby** to jump straight into a zero-jitter close-up!
 
 ---
 
-## 8. Roadmap & Upcoming Features
+## 12. Roadmap & Upcoming Features
 
 - **Milestone 1–4b *(Current — Live)*:** Interactive 3D viewport, Universal Variable Kepler physics, 6 COE playground with hover spotlighting, KSP-style 3D VNB Maneuver Planner, Live KaTeX Math Bridge + Anchored Reference Guide, Comparison Deltas, resizable Offline Natural Earth 110m 2D Ground-Track Map, **7 Guided Interactive Lessons** (including Moving-Target Rendezvous), **Educator Scenario Builder**, **Stateless URL / `.trajectory.json` Sharing**, **Advanced Mode** with real-world presets, **Vallado SGP4 TLEs**, **$J_2$ RK45 Web Worker**, and **Hierarchical Patched Conics (Earth–Moon & Solar System Ecliptic J2000)**.
 - **Milestone 4c *(Next — Advanced Mode)*:** Idealized CR3BP / General N-Body integration (RK45 + Yoshida symplectic), stationary Lagrange Points ($L_1$–$L_5$), and Co-Rotating Frame camera.
