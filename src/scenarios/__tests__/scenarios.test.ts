@@ -108,9 +108,9 @@ describe('M3 Scenario Schema v1, URL Sharing Codec & Startup Precedence', () => 
   });
 });
 
-describe('All 10 Guided Interactive Lessons (Core L1–L7 & Advanced L8–L10) — Start Unsolved & Pass When Physically Solved', () => {
-  it('loads all 10 lessons cleanly in unsolved state', () => {
-    expect(GUIDED_LESSONS.length).toBe(10);
+describe('All 11 Guided Interactive Lessons (Core L1–L7 & Advanced L8–L11) — Start Unsolved & Pass When Physically Solved', () => {
+  it('loads all 11 lessons cleanly in unsolved state', () => {
+    expect(GUIDED_LESSONS.length).toBe(11);
     for (const lesson of GUIDED_LESSONS) {
       const doc = lesson.createDocument();
       const view = computeDerivedView(doc, doc.initialState.epochSec, null);
@@ -232,5 +232,23 @@ describe('All 10 Guided Interactive Lessons (Core L1–L7 & Advanced L8–L10) �
     const view = computeDerivedView(store.getState().doc, doc0.initialState.epochSec, null);
     const ev = lesson10.evaluate(view, store.getState().doc, CELESTIAL_BODIES.sun);
     expect(ev.allPassed).toBe(true);
+  });
+
+  it('Lesson 11 (Lagrange Points & L4 Trojan Stability) passes when placed at nu = 60 deg (L4)', () => {
+    const lesson11 = GUIDED_LESSONS[10]!;
+    const doc0 = lesson11.createDocument();
+    const store = createTrajectoryStore(doc0);
+
+    const ok = store.getState().dispatch({
+      type: 'EDIT_COE',
+      field: 'nu',
+      value: 60 * DEG_TO_RAD,
+    });
+    expect(ok).toBe(true);
+
+    const view = computeDerivedView(store.getState().doc, 0, null);
+    const ev = lesson11.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+    expect(view.cr3bpDiagnostics!.nearestLagrangeId).toBe('L₄');
   });
 });

@@ -107,7 +107,11 @@ export const TopBar: React.FC = () => {
                 ? 'SGP4'
                 : physicsModelId === 'patched_conics'
                   ? 'Patched'
-                  : 'J₂'}
+                  : physicsModelId === 'nbody_rk45'
+                    ? 'CR3BP'
+                    : physicsModelId === 'nbody_yoshida'
+                      ? 'Yoshida'
+                      : 'J₂'}
             </span>
           )}
         </button>

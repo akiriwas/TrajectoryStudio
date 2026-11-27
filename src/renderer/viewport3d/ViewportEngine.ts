@@ -327,7 +327,8 @@ export class ViewportEngine {
         const ctx = createSystemScaleContext(
           state.doc.bodySystemId,
           state.viewport.focusBodyId,
-          state.viewport.simTimeSec
+          state.viewport.simTimeSec,
+          state.viewport.cameraFrame
         );
         const clickPosBci = sceneToPhysics(hit.point, ctx);
         const minEpoch = Math.max(state.viewport.simTimeSec, seg.initialState.epochSec);
@@ -369,7 +370,12 @@ export class ViewportEngine {
   private applyCameraPreset(preset: CameraPresetId): void {
     const state = this.store.getState();
     const { doc, viewport } = state;
-    const ctx = createSystemScaleContext(doc.bodySystemId, viewport.focusBodyId, viewport.simTimeSec);
+    const ctx = createSystemScaleContext(
+      doc.bodySystemId,
+      viewport.focusBodyId,
+      viewport.simTimeSec,
+      viewport.cameraFrame
+    );
     const view = computeDerivedView(
       doc,
       viewport.simTimeSec,
@@ -386,16 +392,23 @@ export class ViewportEngine {
         view.soiEvents.some((e) => e.metadata?.toBody === 'jupiter') ||
         coe.currentRadius > 2.2e11;
       dist = hasOuterTarget ? 540 : 210;
-    } else if (doc.bodySystemId === 'earth_moon' && viewport.focusBodyId === 'earth') {
-      // Frame Earth + entire Moon orbit (~60.3 Earth radii) + Moon SOI encounter cleanly
-      dist = 158;
+    } else if (
+      (doc.bodySystemId === 'earth_moon' || doc.bodySystemId === 'earth_moon_cr3bp') &&
+      viewport.focusBodyId === 'earth'
+    ) {
+      // Frame Earth + entire Moon orbit (~60.3 Earth radii) + all 5 Lagrange points (L1–L5) cleanly
+      dist = doc.bodySystemId === 'earth_moon_cr3bp' ? 215 : 158;
     } else if (doc.bodySystemId !== 'earth_only' && viewport.focusBodyId !== rootId) {
-      // Child body focus (Moon, Mars, Jupiter, etc.): frame the hyperbolic flyby & SOI close-up!
-      const focusSeg = view.segments.find((s) => s.bodyId === viewport.focusBodyId);
-      const focusRpUnits = focusSeg
-        ? focusSeg.elements.periapsisRadius / ctx.metersPerUnit
-        : 4;
-      dist = Math.max(8, Math.min(48, focusRpUnits * 3.8));
+      // Child body focus (Moon, Mars, Jupiter, etc.): frame the hyperbolic flyby / L1-L2 Halo close-up!
+      if (doc.bodySystemId === 'earth_moon_cr3bp' && viewport.focusBodyId === 'moon') {
+        dist = 112; // Frames Moon + L1 + L2 + full 3D Northern Halo / Lyapunov loop crisply!
+      } else {
+        const focusSeg = view.segments.find((s) => s.bodyId === viewport.focusBodyId);
+        const focusRpUnits = focusSeg
+          ? focusSeg.elements.periapsisRadius / ctx.metersPerUnit
+          : 4;
+        dist = Math.max(8, Math.min(48, focusRpUnits * 3.8));
+      }
     } else {
       dist = Math.max(
         4.5,
@@ -468,14 +481,19 @@ export class ViewportEngine {
     const state = this.store.getState();
     const { doc, viewport } = state;
     const focusBody = getBody(viewport.focusBodyId);
-    const ctx = createSystemScaleContext(doc.bodySystemId, viewport.focusBodyId, viewport.simTimeSec);
+    const ctx = createSystemScaleContext(
+      doc.bodySystemId,
+      viewport.focusBodyId,
+      viewport.simTimeSec,
+      viewport.cameraFrame
+    );
     const palette = getScenePalette(viewport.theme);
 
-    // Dynamically adjust frustum & zoom limits for Earth-only, Earth–Moon, and Solar System scales
+    // Dynamically adjust frustum & zoom limits for Earth-only, Earth–Moon/CR3BP, and Solar System scales
     const desiredFar =
       doc.bodySystemId === 'solar_system'
         ? 14000
-        : doc.bodySystemId === 'earth_moon'
+        : doc.bodySystemId === 'earth_moon' || doc.bodySystemId === 'earth_moon_cr3bp'
           ? 2400
           : 800;
     if (this.camera.far !== desiredFar) {
@@ -485,11 +503,15 @@ export class ViewportEngine {
     this.controls.maxDistance =
       doc.bodySystemId === 'solar_system' && viewport.focusBodyId === 'sun'
         ? 2200
-        : doc.bodySystemId === 'earth_moon'
+        : doc.bodySystemId === 'earth_moon' || doc.bodySystemId === 'earth_moon_cr3bp'
           ? 420
           : 220;
     this.starfield.scale.setScalar(
-      doc.bodySystemId === 'solar_system' ? 12 : doc.bodySystemId === 'earth_moon' ? 2.5 : 1
+      doc.bodySystemId === 'solar_system'
+        ? 12
+        : doc.bodySystemId === 'earth_moon' || doc.bodySystemId === 'earth_moon_cr3bp'
+          ? 2.5
+          : 1
     );
 
     if (!(this.scene.background instanceof THREE.Color) || this.scene.background.getHex() !== palette.background) {
@@ -545,10 +567,12 @@ export class ViewportEngine {
     );
     this.orbitLines.update(view, ctx, palette, this.camera);
 
-    // Show body-centered COE geometric overlays when focused on the spacecraft's active body (or single-body mode)
+    // Show body-centered COE geometric overlays when focused on the spacecraft's active body (not in CR3BP Co-Rotating view)
     const showLocalCoeOverlays =
       doc.bodySystemId === 'earth_only' ||
-      (viewport.focusBodyId === view.activeBodyId && !isSolarOverview);
+      (viewport.focusBodyId === view.activeBodyId &&
+        !isSolarOverview &&
+        !(doc.bodySystemId === 'earth_moon_cr3bp' && viewport.cameraFrame === 'corotating'));
     this.overlays.group.visible = showLocalCoeOverlays;
     if (showLocalCoeOverlays) {
       this.overlays.update(view, focusBody, ctx, viewport.overlays, spotlight, palette);

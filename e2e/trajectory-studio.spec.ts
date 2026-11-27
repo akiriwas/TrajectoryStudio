@@ -255,4 +255,52 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('M4c: runs Earth–Moon CR3BP L2 3D Halo & L4 Yoshida Tadpole, toggles Inertial/Co-Rotating frame, and solves Lesson 11', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.goto('/');
+
+    // 1. Enable Advanced Mode & load Earth–Moon L2 3D Northern Halo Orbit (CR3BP RK45 Worker)
+    await page.getByTestId('toggle-advanced-mode').click();
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-cr3bp-l2-halo').click();
+
+    await expect(page.getByTestId('cr3bp-jacobi-card')).toBeVisible();
+    await expect(page.getByTestId('frame-toggle-bar')).toBeVisible();
+    await expect(page.getByTestId('jacobi-value')).toContainText('3.');
+    // Focus Moon to capture crisp 3D Halo loop behind the Moon!
+    await page.getByTestId('focus-body-moon').click();
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: 'test-results/m4c-cr3bp-l2-halo.png' });
+
+    // 2. Toggle Inertial <-> Co-Rotating frame
+    await page.getByTestId('frame-inertial').click();
+    await page.getByTestId('frame-corotating').click();
+
+    // 3. Load Earth–Moon L4 Trojan Tadpole (4th-Order Yoshida Symplectic)
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-cr3bp-l4-tadpole').click();
+    await expect(page.getByTestId('cr3bp-jacobi-card')).toContainText('L₄');
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: 'test-results/m4c-cr3bp-l4-tadpole.png' });
+
+    // 4. Launch Advanced Lesson 11 (Lagrange Points & L4 Trojan Stability) & solve by setting nu = 60 deg!
+    await page.getByTestId('btn-lessons').click();
+    await page.getByTestId('launch-lesson-11-lagrange-stability').click();
+    await expect(page.getByTestId('active-lesson-card')).toContainText('Lagrange Points');
+    const nuInput = page.getByLabel('True Anomaly numeric value (deg)');
+    await nuInput.click();
+    await nuInput.fill('60');
+    await nuInput.press('Enter');
+    await expect(page.getByTestId('lesson-complete-banner')).toBeVisible();
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

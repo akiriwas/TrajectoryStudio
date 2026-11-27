@@ -105,7 +105,7 @@ When a node is selected, its 6 orthogonal **VNB (KSP)** handles appear in 3D spa
 ## 6. Guided Lessons, Educator Builder & Stateless Sharing
 
 ### Guided Interactive Lessons (`Lessons` Button)
-TrajectoryStudio includes **10 progressive, hands-on lessons** (7 Core Beginner/Intermediate + 3 Advanced Mode challenges) with live tolerance validation, progressive hints, and local progress persistence:
+TrajectoryStudio includes **11 progressive, hands-on lessons** (7 Core Beginner/Intermediate + 4 Advanced Mode challenges) with live tolerance validation, progressive hints, and local progress persistence:
 1. **Shape & Size ($a, e$)** — Stretch a circle into a target ellipse.
 2. **Tilting & Twisting in 3D ($i, \Omega, \omega$)** — Orient an orbital plane in 3D space.
 3. **Your First Burn: Circularize!** — Use a Prograde maneuver node at Apoapsis.
@@ -116,6 +116,7 @@ TrajectoryStudio includes **10 progressive, hands-on lessons** (7 Core Beginner/
 8. **Sun-Synchronous Orbit ($J_2$ Precession)** *(Advanced)* — Tilt a 700 km LEO retrograde under numerical $J_2$ RK45 gravity until nodal drift $\dot{\Omega}$ hits $+0.986^\circ/\text{day}$ ($360^\circ/\text{year}$).
 9. **Lunar Gravity-Assist Flyby (Patched Conics)** *(Advanced)* — Tune a mid-course correction burn in Earth–Moon space to dive into the Moon's SOI for a $\ge 40^\circ$ hyperbolic slingshot.
 10. **Interplanetary Slingshot (Earth $\rightarrow$ Mars)** *(Advanced)* — Use a tiny deep-space correction burn ($\le 150\text{ m/s}$) in Heliocentric Ecliptic J2000 to harvest $\ge 1.80\text{ km/s}$ of free gravity-assist $\Delta v$ at Mars.
+11. **Lagrange Points & $L_4$ Trojan Stability (CR3BP)** *(Advanced)* — Slide a spacecraft out of lunar scattering into the equilateral $L_4/L_5$ sanctuary in the Co-Rotating Earth–Moon frame!
 
 *(Lessons never override your Dark/Light theme or reduced-motion preferences; clicking **Exit** unlocks the full sandbox.)*
 
@@ -131,10 +132,11 @@ TrajectoryStudio includes **10 progressive, hands-on lessons** (7 Core Beginner/
 
 ---
 
-## 7. Advanced Mode: Real-World Presets, TLE / SGP4, $J_2$ Precession & Patched Conics
+## 7. Advanced Mode: Presets, TLE / SGP4, $J_2$, Patched Conics & CR3BP Lagrange Points
 
 Click the **Basic / Advanced** toggle in the top bar to unlock **Advanced Mode** (revealing the **`Presets / TLE`** drawer):
-- **Celestial Body Systems & Hierarchical Patched Conics:** Switch seamlessly between **Earth Only**, **Earth–Moon**, and **Solar System (Ecliptic J2000)**!
+- **Idealized CR3BP, Lagrange Points ($L_1$–$L_5$) & Co-Rotating Frame:** Switch to **`CR3BP (L₁–L₅)`** (or load the **$L_2$ 3D Northern Halo**, **$L_4$ Trojan Tadpole**, or **$L_1$ Gateway Lyapunov** presets) to explore three-body dynamics in a circular coplanar Earth–Moon system where $L_1$–$L_5$ are strictly stationary and the **Jacobi Constant ($C_J$)** is conserved (`< 1e-6` over 100 days). Toggle between **Adaptive Dormand-Prince RK45** and **4th-Order Symplectic Yoshida** integration (both running off-thread in the Web Worker), and switch live between **Co-Rotating** and **Inertial** camera frames!
+- **Celestial Body Systems & Hierarchical Patched Conics:** Switch seamlessly between **Earth Only**, **Earth–Moon**, **CR3BP ($L_1$–$L_5$)**, and **Solar System (Ecliptic J2000)**!
   - In **Earth–Moon**, the Moon's orbit, Ascending/Descending Nodes (`Moon AN` / `Moon DN`), and translucent Sphere of Influence (`66,180 km`) render continuously.
   - In **Solar System**, Venus, Earth, Mars, and Jupiter orbit in Heliocentric Ecliptic J2000 with planetary axial obliquities and exact Ecliptic $\leftrightarrow$ Equatorial coordinate transforms at SOI entry/exit.
   - Use the **Focus Body Pill** in the top-left of the viewport (or **Inspect Flyby** in the right-panel Patched Conics card) to shift the floating-origin camera onto Moon, Mars, or Jupiter for zero-jitter hyperbolic flyby inspection, complete with turning angle $\delta = 2\arcsin(1/e)$, $v_\infty$, and gravity-assist $\Delta v$.
@@ -195,5 +197,4 @@ Click the **Basic / Advanced** toggle in the top bar to unlock **Advanced Mode**
 
 ## 12. Roadmap & Upcoming Features
 
-- **Milestone 1–4b *(Current — Live)*:** Interactive 3D viewport, Universal Variable Kepler physics, 6 COE playground with hover spotlighting, KSP-style 3D VNB Maneuver Planner, Live KaTeX Math Bridge + Anchored Reference Guide, Comparison Deltas, resizable Offline Natural Earth 110m 2D Ground-Track Map, **7 Guided Interactive Lessons** (including Moving-Target Rendezvous), **Educator Scenario Builder**, **Stateless URL / `.trajectory.json` Sharing**, **Advanced Mode** with real-world presets, **Vallado SGP4 TLEs**, **$J_2$ RK45 Web Worker**, and **Hierarchical Patched Conics (Earth–Moon & Solar System Ecliptic J2000)**.
-- **Milestone 4c *(Next — Advanced Mode)*:** Idealized CR3BP / General N-Body integration (RK45 + Yoshida symplectic), stationary Lagrange Points ($L_1$–$L_5$), and Co-Rotating Frame camera.
+- **Milestones 1–4c *(Complete — All Features Live)*:** Interactive 3D viewport, Universal Variable Kepler physics, 6 COE playground with hover spotlighting, KSP-style 3D VNB Maneuver Planner, Live KaTeX Math Bridge + Anchored Reference Guide, Comparison Deltas, resizable Offline Natural Earth 110m 2D Ground-Track Map, **11 Guided Interactive Lessons** (7 Core + 4 Advanced), **Educator Scenario Builder**, **Stateless URL / `.trajectory.json` Sharing**, **Advanced Mode** with **14 curated presets**, **Vallado SGP4 TLEs**, **$J_2$ RK45 Web Worker**, **Hierarchical Patched Conics (Earth–Moon & Solar System Ecliptic J2000)**, and **Idealized CR3BP / General N-Body (RK45 + 4th-Order Yoshida Symplectic), Analytical $L_1$–$L_5$ Lagrange Points, Jacobi Constant $C_J$ & Co-Rotating Frame**.

@@ -190,6 +190,22 @@ export function getBodyStateRelativeToParent(
   epochSec: number,
   systemId: BodySystemId
 ): StateVector {
+  // Exact Idealized Circular Coplanar Earth–Moon CR3BP synodic motion (using mu_Earth + mu_Moon)
+  if (systemId === 'earth_moon_cr3bp' && bodyId === 'moon') {
+    const D = 384_400_000;
+    const muTotal = CELESTIAL_BODIES.earth.mu + CELESTIAL_BODIES.moon.mu;
+    const omega = Math.sqrt(muTotal / (D * D * D));
+    const theta = omega * epochSec;
+    const c = Math.cos(theta);
+    const s = Math.sin(theta);
+    return {
+      epochSec,
+      bodyId: 'earth',
+      r: [D * c, D * s, 0],
+      v: [-D * omega * s, D * omega * c, 0],
+    };
+  }
+
   const def = getOrbitDefinition(systemId, bodyId);
   if (!def) {
     return {

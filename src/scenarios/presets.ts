@@ -4,6 +4,11 @@ import { elementsToStateVector } from '../physics/kepler/coe';
 import { parseTleText } from '../physics/validation/tleParser';
 import { propagateSgp4State } from '../physics/propagators/sgp4Adapter';
 import { buildTargetedFlybyInitialState } from '../physics/ephemeris/encounters';
+import {
+  createCr3bpL1LyapunovState,
+  createCr3bpL2HaloState,
+  createCr3bpL4TadpoleState,
+} from '../physics/propagators/cr3bpNbody';
 
 const EARTH = CELESTIAL_BODIES.earth;
 
@@ -17,7 +22,7 @@ export const SAMPLE_ISS_TLE = {
 export interface RealWorldPreset {
   readonly id: string;
   readonly name: string;
-  readonly category: 'LEO' | 'MEO' | 'GEO' | 'HEO / Transfer' | 'Multi-Body';
+  readonly category: 'LEO' | 'MEO' | 'GEO' | 'HEO / Transfer' | 'Multi-Body' | 'CR3BP / Lagrange';
   readonly tagline: string;
   readonly educationNote: string;
   readonly recommendedGroundTrack?: boolean;
@@ -281,6 +286,102 @@ export const REAL_WORLD_PRESETS: readonly RealWorldPreset[] = [
         bodySystemId: 'earth_only',
         primaryBodyId: 'earth',
         physicsModelId: 'keplerian',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-cr3bp-l2-halo',
+    name: 'Earth–Moon L₂ 3D Northern Halo Orbit',
+    category: 'CR3BP / Lagrange',
+    tagline: 'Idealized CR3BP · 3D Halo behind Moon (T = 14.7d) · C_J Conserved',
+    educationNote:
+      'Used by lunar far-side communications relays (like Queqiao) so a spacecraft stays in simultaneous line-of-sight of both Earth and the far side of the Moon! Click Focus → Moon or toggle Inertial ↔ Co-Rotating!',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 50_000,
+    createDocument() {
+      const st = createCr3bpL2HaloState(0);
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-cr3bp-l2-halo',
+          title: 'Earth–Moon L₂ 3D Northern Halo (CR3BP)',
+          instructions:
+            'Running Idealized Circular Earth–Moon CR3BP in the Co-Rotating Frame! Click Focus → Moon to inspect the 3D out-of-plane Halo loop behind the Moon, or toggle Inertial ↔ Co-Rotating at top-left.',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_moon_cr3bp',
+        primaryBodyId: 'earth',
+        physicsModelId: 'nbody_rk45',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-cr3bp-l4-tadpole',
+    name: 'Earth–Moon L₄ Trojan / Tadpole Stability',
+    category: 'CR3BP / Lagrange',
+    tagline: 'Idealized CR3BP · Yoshida 4th-Order Symplectic · Stable L₄ Libration',
+    educationNote:
+      'Because Earth/Moon mass ratio μ* ≈ 0.01216 < 0.03852, the triangular Lagrange points L₄ and L₅ are naturally stable! Perturbed 4,500 km off L₄, Coriolis forces gently curl the spacecraft into a bounded tadpole loop under symplectic Yoshida integration.',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 100_000,
+    createDocument() {
+      const st = createCr3bpL4TadpoleState(0);
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-cr3bp-l4-tadpole',
+          title: 'Earth–Moon L₄ Trojan Tadpole (Yoshida Symplectic)',
+          instructions:
+            'Propagated with 4th-Order Symplectic Yoshida in Idealized CR3BP! Watch the Jacobi Constant C_J stay invariant (<1e-6) as the spacecraft librates calmly around the green L₄ equilateral point.',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_moon_cr3bp',
+        primaryBodyId: 'earth',
+        physicsModelId: 'nbody_yoshida',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-cr3bp-l1-lyapunov',
+    name: 'Earth–Moon L₁ Gateway Lyapunov Orbit',
+    category: 'CR3BP / Lagrange',
+    tagline: 'Idealized CR3BP · Planar Periodic Loop at L₁ (T = 12.2d)',
+    educationNote:
+      'A classic planar periodic Lyapunov orbit circling the unstable Earth–Moon L₁ saddle point directly between Earth and the Moon—a low-energy staging gateway to lunar orbit.',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 50_000,
+    createDocument() {
+      const st = createCr3bpL1LyapunovState(0);
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-cr3bp-l1-lyapunov',
+          title: 'Earth–Moon L₁ Lyapunov Orbit (CR3BP)',
+          instructions:
+            'Watch the periodic Lyapunov loop between Earth and Moon in the Co-Rotating Frame! Try switching to Inertial view to see what this same path looks like from deep space.',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_moon_cr3bp',
+        primaryBodyId: 'earth',
+        physicsModelId: 'nbody_rk45',
         initialState: st,
         maneuverLedger: [],
         pinnedGhosts: [],

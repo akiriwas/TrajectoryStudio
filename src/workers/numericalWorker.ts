@@ -1,5 +1,6 @@
 import { getBody } from '../physics/constants/bodies';
 import { sampleJ2Trajectory } from '../physics/propagators/j2';
+import { sampleCr3bpNBodyTrajectory } from '../physics/propagators/cr3bpNbody';
 import { PhysicsIntegrityError } from '../physics/validation/sanitize';
 import type { NumericalWorkerRequest, NumericalWorkerResponse } from './protocol';
 
@@ -8,11 +9,25 @@ self.onmessage = (event: MessageEvent<NumericalWorkerRequest>) => {
   const startMs = performance.now();
 
   try {
-    const body = getBody(req.bodyId);
-    const segment = sampleJ2Trajectory(req.initialState, body, req.durationSec, {
-      maxSteps: req.maxSteps,
-      maxSamples: req.maxSamples,
-    });
+    let segment;
+    if (req.modelId === 'j2_rk45') {
+      const body = getBody(req.bodyId);
+      segment = sampleJ2Trajectory(req.initialState, body, req.durationSec, {
+        maxSteps: req.maxSteps,
+        maxSamples: req.maxSamples,
+      });
+    } else {
+      segment = sampleCr3bpNBodyTrajectory(
+        req.initialState,
+        req.bodySystemId,
+        req.modelId,
+        req.durationSec,
+        {
+          maxSteps: req.maxSteps,
+          maxSamples: req.maxSamples,
+        }
+      );
+    }
 
     const response: NumericalWorkerResponse = {
       jobId: req.jobId,

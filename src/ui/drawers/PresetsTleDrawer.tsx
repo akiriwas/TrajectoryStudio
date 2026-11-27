@@ -6,6 +6,10 @@ import { KEPLERIAN_CAPABILITIES } from '../../physics/propagators/keplerian';
 import { J2_CAPABILITIES } from '../../physics/propagators/j2';
 import { SGP4_CAPABILITIES } from '../../physics/propagators/sgp4Adapter';
 import { PATCHED_CONICS_CAPABILITIES } from '../../physics/propagators/patchedConics';
+import {
+  NBODY_RK45_CAPABILITIES,
+  NBODY_YOSHIDA_CAPABILITIES,
+} from '../../physics/propagators/cr3bpNbody';
 import type { BodySystemId, PhysicsModelId } from '../../physics/types';
 
 export const PresetsTleDrawer: React.FC = () => {
@@ -103,11 +107,12 @@ export const PresetsTleDrawer: React.FC = () => {
             <Globe2 className="h-3.5 w-3.5" style={{ color: 'var(--accent-prograde)' }} />
             <span>Celestial Body System</span>
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
             {(
               [
                 { id: 'earth_only', label: 'Earth Only', sub: 'Equatorial BCI' },
                 { id: 'earth_moon', label: 'Earth–Moon', sub: 'Lunar SOI' },
+                { id: 'earth_moon_cr3bp', label: 'CR3BP (L₁–L₅)', sub: 'Circular Co-Rotating' },
                 { id: 'solar_system', label: 'Solar System', sub: 'Ecliptic J2000' },
               ] as const
             ).map((sys) => {
@@ -215,6 +220,50 @@ export const PresetsTleDrawer: React.FC = () => {
                 Oblateness
               </div>
             </button>
+
+            <button
+              type="button"
+              data-testid="engine-nbody_rk45"
+              onClick={() => switchModel('nbody_rk45')}
+              className="rounded-md border px-2 py-2 text-left transition-colors"
+              style={{
+                borderColor:
+                  doc.physicsModelId === 'nbody_rk45'
+                    ? 'var(--accent-prograde)'
+                    : 'var(--border-strong)',
+                background:
+                  doc.physicsModelId === 'nbody_rk45'
+                    ? 'color-mix(in srgb, var(--accent-prograde) 16%, var(--bg-canvas))'
+                    : 'var(--bg-canvas)',
+              }}
+            >
+              <div className="font-semibold">CR3BP RK45</div>
+              <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                3-Body / N-Body
+              </div>
+            </button>
+
+            <button
+              type="button"
+              data-testid="engine-nbody_yoshida"
+              onClick={() => switchModel('nbody_yoshida')}
+              className="col-span-2 rounded-md border px-2 py-2 text-left transition-colors"
+              style={{
+                borderColor:
+                  doc.physicsModelId === 'nbody_yoshida'
+                    ? 'var(--accent-normal)'
+                    : 'var(--border-strong)',
+                background:
+                  doc.physicsModelId === 'nbody_yoshida'
+                    ? 'color-mix(in srgb, var(--accent-normal) 16%, var(--bg-canvas))'
+                    : 'var(--bg-canvas)',
+              }}
+            >
+              <div className="font-semibold">Yoshida 4th-Order Symplectic</div>
+              <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                Zero Secular Energy / C_J Drift
+              </div>
+            </button>
           </div>
 
           <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
@@ -224,7 +273,11 @@ export const PresetsTleDrawer: React.FC = () => {
                 ? J2_CAPABILITIES.validitySummary
                 : doc.physicsModelId === 'patched_conics'
                   ? PATCHED_CONICS_CAPABILITIES.validitySummary
-                  : KEPLERIAN_CAPABILITIES.validitySummary}
+                  : doc.physicsModelId === 'nbody_rk45'
+                    ? NBODY_RK45_CAPABILITIES.validitySummary
+                    : doc.physicsModelId === 'nbody_yoshida'
+                      ? NBODY_YOSHIDA_CAPABILITIES.validitySummary
+                      : KEPLERIAN_CAPABILITIES.validitySummary}
           </p>
 
           {isSgp4 && (

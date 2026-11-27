@@ -968,6 +968,97 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
       return { criteria, allPassed: criteria.every((c) => c.passed) };
     },
   },
+
+  // Lesson 11 (Advanced): Lagrange Points & L4/L5 Trojan Stability (Idealized CR3BP)
+  {
+    id: 'lesson-11-lagrange-stability',
+    number: 11,
+    title: 'Lagrange Points & L₄ Trojan Stability (CR3BP)',
+    difficulty: 'Advanced',
+    summary: 'Discover why the triangular Lagrange points L₄ & L₅ (60° ahead/behind the Moon) form natural gravitational sanctuaries!',
+    steps: [
+      'You are in the Idealized Earth–Moon CR3BP Co-Rotating Frame at lunar orbital radius (384,400 km), starting just 20° ahead of the Moon—notice how the Moon’s gravity violently scatters your path!',
+      'Drag True Anomaly (ν) forward along the Moon’s orbit toward the green L₄ equilateral triangle marker (60° ahead of the Moon).',
+      'Park inside the L₄ (or L₅ at 300°) Trojan equilibrium zone until your distance to L₄/L₅ drops below 35,000 km and your trajectory calms into a stable tadpole libration!',
+    ],
+    hints: [
+      'The equilateral Lagrange points L₄ and L₅ sit exactly 60° ahead (ν = 60°) and 60° behind (ν = 300°) the Moon at the Moon’s orbital radius!',
+      'Set True Anomaly (ν) to 60.0° and press Space at 50k× warp to watch the spacecraft librate calmly around L₄ with conserved Jacobi constant C_J ≈ 3.00.',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      overlayPreset: 'full',
+      cameraPreset: 'polar',
+      recommendedTimeWarp: 50_000,
+    },
+    createDocument() {
+      const initialState = elementsToStateVector(
+        {
+          semiMajorAxis: 384_400_000,
+          eccentricity: 0,
+          inclination: 0,
+          raan: 0,
+          argPeriapsis: 0,
+          trueAnomaly: 20 * DEG_TO_RAD,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-11-lagrange-stability',
+          title: 'Lesson 11: L₄ / L₅ Trojan Stability (CR3BP)',
+          instructions:
+            'Slide True Anomaly (ν) to move your spacecraft out of lunar scattering into the stable L₄ (60°) or L₅ (300°) Trojan equilibrium zone!',
+          mode: 'advanced',
+          locks: ['coe.a', 'coe.e', 'coe.i', 'coe.raan', 'coe.argp', 'maneuvers.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-11-lagrange-stability',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_moon_cr3bp',
+        primaryBodyId: 'earth',
+        physicsModelId: 'nbody_rk45',
+        initialState,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view) {
+      const diag = view.cr3bpDiagnostics;
+      const nearTriangular =
+        diag !== null && (diag.nearestLagrangeId === 'L₄' || diag.nearestLagrangeId === 'L₅');
+      const distKm = diag ? diag.nearestLagrangeDistKm : Number.POSITIVE_INFINITY;
+      const cj = diag ? diag.jacobiDimless : 0;
+
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'tri',
+          label: 'Triangular Zone (L₄ or L₅)',
+          targetText: 'Nearest L₄ / L₅',
+          currentText: diag ? diag.nearestLagrangeId : '—',
+          passed: nearTriangular,
+        },
+        {
+          id: 'dist',
+          label: 'Distance to L₄ / L₅',
+          targetText: '< 35,000 km',
+          currentText: Number.isFinite(distKm) ? `${Math.round(distKm).toLocaleString()} km` : '—',
+          passed: nearTriangular && distKm < 35_000,
+        },
+        {
+          id: 'cj',
+          label: 'Stable Trojan Jacobi Constant (C_J)',
+          targetText: '2.95 – 3.05',
+          currentText: cj.toFixed(4),
+          passed: cj >= 2.95 && cj <= 3.05 && !view.hasFutureImpact,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
 ];
 
 export function getLessonById(id: string | undefined): LessonDefinition | undefined {

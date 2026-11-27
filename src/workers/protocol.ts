@@ -1,9 +1,12 @@
-import type { BodyId, StateVector, TrajectorySegment } from '../physics/types';
+import type { BodyId, BodySystemId, StateVector, TrajectorySegment } from '../physics/types';
 import type { StructuredAppError } from '../state/types';
+
+export type WorkerNumericalModelId = 'j2_rk45' | 'nbody_rk45' | 'nbody_yoshida';
 
 export interface NumericalWorkerRequest {
   readonly jobId: number;
-  readonly modelId: 'j2_rk45';
+  readonly modelId: WorkerNumericalModelId;
+  readonly bodySystemId: BodySystemId;
   readonly bodyId: BodyId;
   readonly initialState: StateVector;
   readonly durationSec: number;
