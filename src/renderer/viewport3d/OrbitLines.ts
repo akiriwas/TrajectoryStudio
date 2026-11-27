@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { DerivedSimulationView } from '../../state/types';
 import type { SceneScaleContext } from '../scale';
-import { physicsToScene } from '../scale';
+import { localBodyPosToScene, physicsToScene } from '../scale';
 import type { SceneThemePalette } from '../themePalette';
 import type { TrajectorySegment } from '../../physics/types';
+import { getSystemRootBody } from '../../physics/ephemeris/analytical';
 
 function segmentToPositions(segment: TrajectorySegment, ctx: SceneScaleContext): Float32Array {
   const count = segment.samples.length / 7;
@@ -11,8 +12,11 @@ function segmentToPositions(segment: TrajectorySegment, ctx: SceneScaleContext):
   const tmp = new THREE.Vector3();
   for (let i = 0; i < count; i++) {
     const off = i * 7;
-    physicsToScene(
+    const t = segment.samples[off]!;
+    localBodyPosToScene(
       [segment.samples[off + 1]!, segment.samples[off + 2]!, segment.samples[off + 3]!],
+      segment.bodyId,
+      t,
       ctx,
       tmp
     );
@@ -145,6 +149,7 @@ export class OrbitLines {
     let lastPositions: Float32Array | null = null;
     const lastSeg = view.segments[view.segments.length - 1] ?? view.activeSegment;
 
+    const rootBodyId = getSystemRootBody(ctx.systemId);
     for (const seg of view.segments) {
       const positions = segmentToPositions(seg, ctx);
       if (seg === lastSeg) lastPositions = positions;
@@ -152,10 +157,13 @@ export class OrbitLines {
       const isPredictedFuture = seg.segmentIndex > view.activeSegmentIndex;
       const isPastSegment = seg.segmentIndex < view.activeSegmentIndex;
       const segImpacts = seg.truncatedReason === 'impact';
+      const isChildSoiPatch = ctx.systemId !== 'earth_only' && seg.bodyId !== rootBodyId;
 
       let color = palette.activeOrbit;
       if (segImpacts) {
         color = palette.impactColor;
+      } else if (isChildSoiPatch) {
+        color = 0x10b981; // Emerald highlight for child-body SOI encounter/flyby leg
       } else if (isPredictedFuture) {
         color = palette.predictedOrbit;
       } else if (isPastSegment) {
@@ -166,11 +174,12 @@ export class OrbitLines {
       geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
       let line: THREE.Line;
-      if (isPredictedFuture) {
+      if (isPredictedFuture && !isChildSoiPatch) {
+        const dashScale = Math.max(0.24, ctx.systemId === 'solar_system' ? 2.2 : ctx.systemId === 'earth_moon' ? 0.9 : 0.24);
         const mat = new THREE.LineDashedMaterial({
           color,
-          dashSize: 0.24,
-          gapSize: 0.1,
+          dashSize: dashScale,
+          gapSize: dashScale * 0.45,
           transparent: true,
           opacity: 0.95,
         });
@@ -194,8 +203,8 @@ export class OrbitLines {
     // Reverse order so raycasting prioritizes latest predicted segment first
     this.pickableSegmentLines.reverse();
 
-    // Escape directional cones on latest segment if open
-    const isOpen = !lastSeg.isClosed;
+    // Escape directional cones on latest segment if open (in single-body hyperbolic views)
+    const isOpen = !lastSeg.isClosed && ctx.systemId === 'earth_only';
     const escapeColor =
       lastSeg.truncatedReason === 'impact'
         ? palette.impactColor
@@ -303,7 +312,12 @@ export class OrbitLines {
     }
 
     // Spacecraft marker position + screen-constant sizing
-    const scPos = physicsToScene(view.currentState.r, ctx);
+    const scPos = localBodyPosToScene(
+      view.currentState.r,
+      view.currentState.bodyId,
+      view.currentState.epochSec,
+      ctx
+    );
     this.spacecraftGroup.position.copy(scPos);
     this.updateCameraScale(camera);
     this.spacecraftMat.color.setHex(
@@ -316,13 +330,13 @@ export class OrbitLines {
 
   updateCameraScale(camera: THREE.Camera): void {
     const camDist = camera.position.distanceTo(this.spacecraftGroup.position);
-    const markerScale = Math.max(0.45, Math.min(4.0, camDist * 0.12));
+    const markerScale = Math.max(0.45, Math.min(28.0, camDist * 0.12));
     this.spacecraftGroup.scale.setScalar(markerScale);
     this.spacecraftHalo.lookAt(camera.position);
 
     if (this.targetSpacecraft.visible) {
       const tDist = camera.position.distanceTo(this.targetSpacecraft.position);
-      this.targetSpacecraft.scale.setScalar(Math.max(0.45, Math.min(3.8, tDist * 0.11)));
+      this.targetSpacecraft.scale.setScalar(Math.max(0.45, Math.min(20.0, tDist * 0.11)));
     }
   }
 

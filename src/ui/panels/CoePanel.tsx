@@ -22,7 +22,7 @@ export const CoePanel: React.FC = () => {
     [doc, simTimeSec, baselineGhost, numericalCache]
   );
 
-  const body = getBody(doc.primaryBodyId);
+  const body = getBody(view.activeBodyId);
   const coe = view.elements;
   const locks = doc.meta.locks;
   const isSgp4ReadOnly = doc.physicsModelId === 'sgp4';

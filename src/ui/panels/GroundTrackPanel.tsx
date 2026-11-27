@@ -19,15 +19,21 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
   const setGroundTrackOpen = useTrajectoryStore((s) => s.setGroundTrackOpen);
   const setGroundTrackFutureOrbits = useTrajectoryStore((s) => s.setGroundTrackFutureOrbits);
 
-  const body = getBody(doc.primaryBodyId);
+  const currentInstantState = useMemo(
+    () => computeCurrentState(doc, simTimeSec, numericalCache),
+    [doc, simTimeSec, numericalCache]
+  );
+  const body = getBody(currentInstantState.bodyId);
   const isDisabledForBody = body.id === 'sun' || cameraFrame === 'corotating';
 
   const activeTrack = useMemo(() => {
     if (isDisabledForBody) return null;
-    // For SGP4 / J2, compute instantaneous osculating seed at simTimeSec so ground track stays synchronized at 60 FPS
+    // For SGP4 / J2 / Patched Conics, use instantaneous osculating seed at simTimeSec in active SOI body
     const seedState =
-      doc.physicsModelId === 'sgp4' || doc.physicsModelId === 'j2_rk45'
-        ? computeCurrentState(doc, simTimeSec, numericalCache)
+      doc.physicsModelId === 'sgp4' ||
+      doc.physicsModelId === 'j2_rk45' ||
+      doc.physicsModelId === 'patched_conics'
+        ? currentInstantState
         : doc.initialState;
     const ledger = doc.physicsModelId === 'keplerian' ? doc.maneuverLedger : [];
     return computeGroundTrackSeries(seedState, ledger, simTimeSec, body, {
@@ -35,7 +41,7 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
       pastFraction: 0.3,
       samplesPerOrbit: 140,
     });
-  }, [doc, simTimeSec, numericalCache, body, futureOrbits, isDisabledForBody]);
+  }, [doc, simTimeSec, currentInstantState, body, futureOrbits, isDisabledForBody]);
 
   const ghostTracks = useMemo(() => {
     if (isDisabledForBody) return [];

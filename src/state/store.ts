@@ -6,10 +6,13 @@ import {
 } from '../physics/constants/bodies';
 import { editSingleOrbitalElement, elementsToStateVector } from '../physics/kepler/coe';
 import { evaluateManeuverChain, propagateWithLedger } from '../physics/maneuvers/ledger';
+import { propagatePatchedConicsState } from '../physics/propagators/patchedConics';
+import { buildTargetedFlybyInitialState } from '../physics/ephemeris/encounters';
+import { getSystemBodies, getSystemRootBody } from '../physics/ephemeris/analytical';
 import { parseTleText } from '../physics/validation/tleParser';
 import { propagateSgp4State } from '../physics/propagators/sgp4Adapter';
 import { PhysicsIntegrityError } from '../physics/validation/sanitize';
-import { computeCurrentState } from './selectors';
+import { computeCurrentState, getMemoizedPatchedConicsChain } from './selectors';
 import type {
   BurnAxisKey,
   CameraPresetId,
@@ -22,7 +25,7 @@ import type {
   StructuredAppError,
 } from './types';
 import { norm } from '../physics/math/vec3';
-import type { EditableCoeField, ManeuverNode, TrajectorySegment, Vec3 } from '../physics/types';
+import type { BodyId, EditableCoeField, ManeuverNode, TrajectorySegment, Vec3 } from '../physics/types';
 
 const MAX_UNDO_HISTORY = 50;
 const MAX_PINNED_GHOSTS = 5;
@@ -39,6 +42,7 @@ export const DEFAULT_OVERLAYS: OverlayVisibilityConfig = {
   vectorsRV: true,
   vectorsHE: false,
   labels: true,
+  soiSpheres: true,
 };
 
 export const MINIMAL_OVERLAYS: OverlayVisibilityConfig = {
@@ -51,6 +55,7 @@ export const MINIMAL_OVERLAYS: OverlayVisibilityConfig = {
   vectorsRV: false,
   vectorsHE: false,
   labels: true,
+  soiSpheres: true,
 };
 
 export function createDefaultDocument(): SimulationDocument {
@@ -134,6 +139,7 @@ export interface TrajectoryStoreState {
   toggleTheme: () => void;
   togglePresentationMode: () => void;
   setCameraPreset: (preset: CameraPresetId) => void;
+  setFocusBody: (bodyId: BodyId) => void;
   setOverlay: <K extends keyof OverlayVisibilityConfig>(key: K, value: OverlayVisibilityConfig[K]) => void;
   applyOverlayPreset: (preset: 'full' | 'minimal') => void;
   toggleGroundTrack: () => void;
@@ -237,6 +243,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
         cameraFrame: 'inertial',
         cameraPreset: 'free',
         cameraPresetNonce: 0,
+        focusBodyId: seedDoc.primaryBodyId,
         overlays: DEFAULT_OVERLAYS,
         activeDrawer: 'none',
         groundTrackOpen: false,
@@ -393,12 +400,12 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                 return false;
               }
 
-              const body = getBody(doc.primaryBodyId);
               const current = computeCurrentState(
                 doc,
                 viewport.simTimeSec,
                 viewport.numericalSegmentCache
               );
+              const body = getBody(current.bodyId);
               const edited = editSingleOrbitalElement(
                 current,
                 doc.editorNominalAngles,
@@ -450,19 +457,28 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
 
               const minEpoch = Math.max(doc.initialState.epochSec, viewport.simTimeSec);
               const burnEpochSec = Math.max(minEpoch, command.burnEpochSec);
-              const body = getBody(doc.primaryBodyId);
-              const stAtBurn = propagateWithLedger(
-                doc.initialState,
-                doc.maneuverLedger,
-                burnEpochSec,
-                body
-              ).state;
-              if (norm(stAtBurn.r) <= body.radius) {
+              const stAtBurn =
+                doc.physicsModelId === 'patched_conics'
+                  ? propagatePatchedConicsState(
+                      doc.initialState,
+                      doc.maneuverLedger,
+                      burnEpochSec,
+                      doc.bodySystemId,
+                      getMemoizedPatchedConicsChain(doc)
+                    ).state
+                  : propagateWithLedger(
+                      doc.initialState,
+                      doc.maneuverLedger,
+                      burnEpochSec,
+                      getBody(doc.primaryBodyId)
+                    ).state;
+              const burnBody = getBody(stAtBurn.bodyId);
+              if (norm(stAtBurn.r) <= burnBody.radius) {
                 pushError(
                   makeError(
                     'user_input',
                     'NODE_BELOW_SURFACE',
-                    `Cannot place a maneuver node below ${body.name}'s surface.`
+                    `Cannot place a maneuver node below ${burnBody.name}'s surface.`
                   )
                 );
                 return false;
@@ -487,13 +503,15 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
             }
 
             case 'ADD_MANEUVER_AT_MARKER': {
-              const body = getBody(doc.primaryBodyId);
-              const chain = evaluateManeuverChain(
-                doc.initialState,
-                doc.maneuverLedger,
-                body,
-                doc.editorNominalAngles
-              );
+              const chain =
+                doc.physicsModelId === 'patched_conics'
+                  ? getMemoizedPatchedConicsChain(doc)
+                  : evaluateManeuverChain(
+                      doc.initialState,
+                      doc.maneuverLedger,
+                      getBody(doc.primaryBodyId),
+                      doc.editorNominalAngles
+                    );
               const lastSeg = chain.segments[chain.segments.length - 1]!;
               const minEpoch = Math.max(
                 viewport.simTimeSec,
@@ -585,8 +603,14 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
               ) {
                 return false;
               }
-              const body = getBody(doc.primaryBodyId);
-              const chain = evaluateManeuverChain(doc.initialState, doc.maneuverLedger, body);
+              const chain =
+                doc.physicsModelId === 'patched_conics'
+                  ? getMemoizedPatchedConicsChain(doc)
+                  : evaluateManeuverChain(
+                      doc.initialState,
+                      doc.maneuverLedger,
+                      getBody(doc.primaryBodyId)
+                    );
               const evNode = chain.evaluatedNodes.find((en) => en.node.id === command.id);
               if (!evNode) return false;
 
@@ -650,12 +674,21 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                 pastNodes.length > 0
                   ? viewport.simTimeSec
                   : doc.maneuverLedger[doc.maneuverLedger.length - 1]!.burnEpochSec;
-              const bakedState = propagateWithLedger(
-                doc.initialState,
-                doc.maneuverLedger,
-                bakeEpoch,
-                body
-              ).state;
+              const bakedState =
+                doc.physicsModelId === 'patched_conics'
+                  ? propagatePatchedConicsState(
+                      doc.initialState,
+                      doc.maneuverLedger,
+                      bakeEpoch,
+                      doc.bodySystemId,
+                      getMemoizedPatchedConicsChain(doc)
+                    ).state
+                  : propagateWithLedger(
+                      doc.initialState,
+                      doc.maneuverLedger,
+                      bakeEpoch,
+                      body
+                    ).state;
               const remainingNodes = doc.maneuverLedger.filter(
                 (n) => n.burnEpochSec > bakeEpoch
               );
@@ -728,6 +761,95 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
               return true;
             }
 
+            case 'SWITCH_BODY_SYSTEM': {
+              if (doc.meta.locks.includes('body.switch')) {
+                pushError(
+                  makeError('user_input', 'CONTROL_LOCKED', 'Switching body system is locked by this scenario.')
+                );
+                return false;
+              }
+              if (command.bodySystemId === doc.bodySystemId) return true;
+
+              const nextSystem = command.bodySystemId;
+              const nextRoot = getSystemRootBody(nextSystem);
+              let nextState = createDefaultDocument().initialState;
+              let nextModel = doc.physicsModelId;
+              let nextTitle = 'Earth Orbit Sandbox — 6 Orbital Elements';
+              let nextInstructions: string | undefined = undefined;
+              let nextWarp = 200;
+
+              if (nextSystem === 'earth_only') {
+                nextModel = doc.physicsModelId === 'j2_rk45' ? 'j2_rk45' : 'keplerian';
+                nextState = createDefaultDocument().initialState;
+                nextTitle = 'Earth Orbit Sandbox — 6 Orbital Elements';
+                nextWarp = 200;
+              } else if (nextSystem === 'earth_moon') {
+                nextModel = 'patched_conics';
+                nextState = buildTargetedFlybyInitialState({
+                  systemId: 'earth_moon',
+                  targetBodyId: 'moon',
+                  periapsisEpochSec: 4.5 * 86_400,
+                  periapsisAltitudeMeters: 4_500_000,
+                  vInfinityMps: 1_050,
+                  trailingSide: -1,
+                  leadTimeSec: 3.5 * 86_400,
+                });
+                nextTitle = 'Earth–Moon System (Patched Conics)';
+                nextInstructions =
+                  'Earth–Moon hierarchical Patched Conics! Moon’s orbit, AN/DN nodes, and translucent SOI sphere are rendered. Switch Focus to Moon for a zero-jitter close-up of the hyperbolic encounter.';
+                nextWarp = 20_000;
+              } else if (nextSystem === 'solar_system') {
+                nextModel = 'patched_conics';
+                nextState = buildTargetedFlybyInitialState({
+                  systemId: 'solar_system',
+                  targetBodyId: 'mars',
+                  periapsisEpochSec: 210 * 86_400,
+                  periapsisAltitudeMeters: 4_000_000,
+                  vInfinityMps: 3_200,
+                  trailingSide: -1,
+                  leadTimeSec: 180 * 86_400,
+                });
+                nextTitle = 'Solar System Ecliptic J2000 (Patched Conics)';
+                nextInstructions =
+                  'Heliocentric Ecliptic J2000 Patched Conics with Venus, Earth, Mars, and Jupiter! Planetary obliquities tilt each body’s spin axis with exact Ecliptic ↔ Equatorial SOI transforms.';
+                nextWarp = 500_000;
+              }
+
+              applyDocumentMutation({
+                ...doc,
+                meta: {
+                  ...doc.meta,
+                  title: nextTitle,
+                  instructions: nextInstructions,
+                  mode: nextSystem === 'earth_only' ? doc.meta.mode : 'advanced',
+                },
+                scenarioEpochSec: nextState.epochSec,
+                bodySystemId: nextSystem,
+                primaryBodyId: nextRoot,
+                physicsModelId: nextModel,
+                initialState: nextState,
+                tleRecord: undefined,
+                maneuverLedger: [],
+                pinnedGhosts: [],
+                targetGhost: undefined,
+                editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+              });
+
+              set((s) => ({
+                viewport: {
+                  ...s.viewport,
+                  simTimeSec: nextState.epochSec,
+                  isPlaying: false,
+                  timeWarp: nextWarp,
+                  selectedNodeId: null,
+                  focusBodyId: nextRoot,
+                  cameraPreset: 'free',
+                  cameraPresetNonce: s.viewport.cameraPresetNonce + 1,
+                },
+              }));
+              return true;
+            }
+
             case 'SWITCH_PHYSICS_MODEL': {
               if (doc.meta.locks.includes('physics.switch')) {
                 pushError(
@@ -748,12 +870,39 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
               }
               // Phase 1.5 §3.1: Preserve instantaneous osculating (r, v) at simTimeSec as new initialState
               const snap = computeCurrentState(doc, viewport.simTimeSec, viewport.numericalSegmentCache);
+              const nextSystem =
+                command.modelId === 'patched_conics' && doc.bodySystemId === 'earth_only'
+                  ? 'earth_moon'
+                  : command.modelId !== 'patched_conics' && doc.bodySystemId === 'solar_system'
+                    ? 'earth_only'
+                    : doc.bodySystemId;
+              const systemChanged = nextSystem !== doc.bodySystemId;
+              const nextPrimary = systemChanged ? getSystemRootBody(nextSystem) : snap.bodyId;
+              const nextState =
+                systemChanged && !getSystemBodies(nextSystem).includes(snap.bodyId)
+                  ? createDefaultDocument().initialState
+                  : snap;
+
               applyDocumentMutation({
                 ...doc,
+                bodySystemId: nextSystem,
+                primaryBodyId: nextPrimary,
                 physicsModelId: command.modelId,
-                initialState: snap,
-                maneuverLedger: command.modelId === 'keplerian' ? doc.maneuverLedger : [],
+                initialState: nextState,
+                maneuverLedger:
+                  command.modelId === 'keplerian' || command.modelId === 'patched_conics'
+                    ? doc.maneuverLedger
+                    : [],
               });
+              if (systemChanged) {
+                set((s) => ({
+                  viewport: {
+                    ...s.viewport,
+                    focusBodyId: nextPrimary,
+                    cameraPresetNonce: s.viewport.cameraPresetNonce + 1,
+                  },
+                }));
+              }
               return true;
             }
 
@@ -827,6 +976,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                   simTimeSec: baseline.initialState.epochSec,
                   isPlaying: false,
                   selectedNodeId: null,
+                  focusBodyId: baseline.primaryBodyId,
                   nuClampedNotice: false,
                 },
               }));
@@ -870,24 +1020,32 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
 
             case 'LOAD_DOCUMENT': {
               const loaded = enforceLedgerInvariant(command.doc);
-              set((s) => ({
-                doc: loaded,
-                baselineScenarioDoc: loaded,
-                undoStack: [...s.undoStack.slice(-(MAX_UNDO_HISTORY - 1)), s.doc],
-                redoStack: [],
-                activeTransaction: null,
-                viewport: {
-                  ...s.viewport,
-                  simTimeSec:
-                    command.resetTime !== false
-                      ? loaded.initialState.epochSec
-                      : s.viewport.simTimeSec,
-                  isPlaying: false,
-                  selectedNodeId: null,
-                  editingBaselineGhost: null,
-                  nuClampedNotice: false,
-                },
-              }));
+              set((s) => {
+                const systemChanged = s.doc.bodySystemId !== loaded.bodySystemId;
+                return {
+                  doc: loaded,
+                  baselineScenarioDoc: loaded,
+                  undoStack: [...s.undoStack.slice(-(MAX_UNDO_HISTORY - 1)), s.doc],
+                  redoStack: [],
+                  activeTransaction: null,
+                  viewport: {
+                    ...s.viewport,
+                    simTimeSec:
+                      command.resetTime !== false
+                        ? loaded.initialState.epochSec
+                        : s.viewport.simTimeSec,
+                    isPlaying: false,
+                    selectedNodeId: null,
+                    editingBaselineGhost: null,
+                    focusBodyId: loaded.primaryBodyId,
+                    cameraPreset: systemChanged ? 'free' : s.viewport.cameraPreset,
+                    cameraPresetNonce: systemChanged
+                      ? s.viewport.cameraPresetNonce + 1
+                      : s.viewport.cameraPresetNonce,
+                    nuClampedNotice: false,
+                  },
+                };
+              });
               return true;
             }
           }
@@ -914,13 +1072,13 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
         const nextTime = state.viewport.simTimeSec + clampedReal * state.viewport.timeWarp;
 
         try {
-          const body = getBody(state.doc.primaryBodyId);
           const nextSt = computeCurrentState(
             state.doc,
             nextTime,
             state.viewport.numericalSegmentCache
           );
-          if (norm(nextSt.r) <= body.radius) {
+          const activeBody = getBody(nextSt.bodyId);
+          if (norm(nextSt.r) <= activeBody.radius) {
             set((s) => ({
               viewport: {
                 ...s.viewport,
@@ -980,7 +1138,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
       setTimeWarp(warp) {
         const state = get();
         if (state.doc.meta.locks.includes('time.warp')) return;
-        const clamped = Math.max(-100_000, Math.min(100_000, warp));
+        const clamped = Math.max(-2_000_000, Math.min(2_000_000, warp));
         set((s) => ({ viewport: { ...s.viewport, timeWarp: clamped } }));
       },
 
@@ -1062,6 +1220,20 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
             cameraPresetNonce: s.viewport.cameraPresetNonce + 1,
           },
         }));
+      },
+
+      setFocusBody(bodyId) {
+        set((s) => {
+          if (!getSystemBodies(s.doc.bodySystemId).includes(bodyId)) return s;
+          return {
+            viewport: {
+              ...s.viewport,
+              focusBodyId: bodyId,
+              cameraPreset: 'free',
+              cameraPresetNonce: s.viewport.cameraPresetNonce + 1,
+            },
+          };
+        });
       },
 
       setOverlay(key, value) {

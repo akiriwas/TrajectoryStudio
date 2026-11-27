@@ -13,12 +13,45 @@ import {
   propagateJ2State,
   sampleJ2Trajectory,
 } from '../physics/propagators/j2';
+import {
+  evaluatePatchedConicsChain,
+  propagatePatchedConicsState,
+  type PatchedConicsEvaluation,
+} from '../physics/propagators/patchedConics';
 import { isTleStale, parseTleText } from '../physics/validation/tleParser';
 import { norm } from '../physics/math/vec3';
 
+// Memoize Patched Conics chain evaluation so 60 FPS playback never re-runs SOI root-finding
+let cachedPatchedKey: string | null = null;
+let cachedPatchedEval: PatchedConicsEvaluation | null = null;
+
+function buildPatchedKey(doc: SimulationDocument): string {
+  const st = doc.initialState;
+  const ledgerKey = doc.maneuverLedger
+    .map((n) => `${n.id}@${n.burnEpochSec}:${n.dvVnb.join(',')}`)
+    .join('|');
+  return `${doc.bodySystemId}|${st.bodyId}@${st.epochSec}:${st.r.join(',')}:${st.v.join(',')}|${ledgerKey}|${doc.editorNominalAngles.raan},${doc.editorNominalAngles.argPeriapsis}`;
+}
+
+export function getMemoizedPatchedConicsChain(doc: SimulationDocument): PatchedConicsEvaluation {
+  const key = buildPatchedKey(doc);
+  if (key === cachedPatchedKey && cachedPatchedEval) {
+    return cachedPatchedEval;
+  }
+  const result = evaluatePatchedConicsChain(
+    doc.initialState,
+    doc.maneuverLedger,
+    doc.bodySystemId,
+    { nominalAngles: doc.editorNominalAngles }
+  );
+  cachedPatchedKey = key;
+  cachedPatchedEval = result;
+  return result;
+}
+
 /**
  * Computes the authoritative instantaneous spacecraft StateVector at simTimeSec,
- * dispatching cleanly across Keplerian, SGP4 (TLE), and J2 RK45 numerical models.
+ * dispatching cleanly across Keplerian, Patched Conics, SGP4 (TLE), and J2 RK45 numerical models.
  */
 export function computeCurrentState(
   doc: SimulationDocument,
@@ -31,12 +64,22 @@ export function computeCurrentState(
     return propagateSgp4State(doc.tleRecord, simTimeSec);
   }
 
+  if (doc.physicsModelId === 'patched_conics') {
+    const chain = getMemoizedPatchedConicsChain(doc);
+    return propagatePatchedConicsState(
+      doc.initialState,
+      doc.maneuverLedger,
+      simTimeSec,
+      doc.bodySystemId,
+      chain
+    ).state;
+  }
+
   if (doc.physicsModelId === 'j2_rk45') {
     if (numericalCache && numericalCache.bodyId === doc.primaryBodyId) {
       const interp = interpolateTrajectorySegment(numericalCache, simTimeSec);
       if (interp) return interp;
     }
-    // Bounded fallback if scrubbing outside pre-computed worker cache
     const dt = simTimeSec - doc.initialState.epochSec;
     if (Math.abs(dt) <= 10 * 86_400) {
       return propagateJ2State(doc.initialState, simTimeSec, body, 8_000);
@@ -85,12 +128,15 @@ export function computeDerivedView(
 
     return {
       currentState,
+      activeBodyId: currentState.bodyId,
       elements,
       activeSegmentIndex: 0,
       activeSegment: seg,
       segments: [seg],
       evaluatedNodes: [],
       totalDvMps: 0,
+      soiEvents: [],
+      flybys: [],
       baselineGhostSegment,
       pinnedGhostSegments,
       targetGhostSegment: null,
@@ -103,7 +149,46 @@ export function computeDerivedView(
     };
   }
 
-  // 2. Numerical J2 RK45 Mode (Worker-cached multi-orbit trajectory)
+  // 2. Hierarchical Patched Conics Mode (M4b)
+  if (doc.physicsModelId === 'patched_conics') {
+    const chain = getMemoizedPatchedConicsChain(doc);
+    const prop = propagatePatchedConicsState(
+      doc.initialState,
+      doc.maneuverLedger,
+      simTimeSec,
+      doc.bodySystemId,
+      chain
+    );
+    const activeBody = getBody(prop.state.bodyId);
+    const elements = stateVectorToElements(prop.state, activeBody.mu, doc.editorNominalAngles);
+    const activeSegment = chain.segments[prop.activeSegmentIndex] ?? chain.segments[0]!;
+    const isImpactedNow = norm(prop.state.r) <= activeBody.radius;
+    const hasFutureImpact = chain.segments.some((s) => s.truncatedReason === 'impact');
+
+    return {
+      currentState: prop.state,
+      activeBodyId: prop.state.bodyId,
+      elements,
+      activeSegmentIndex: prop.activeSegmentIndex,
+      activeSegment,
+      segments: chain.segments,
+      evaluatedNodes: chain.evaluatedNodes,
+      totalDvMps: chain.totalDvMps,
+      soiEvents: chain.soiEvents,
+      flybys: chain.flybys,
+      baselineGhostSegment,
+      pinnedGhostSegments,
+      targetGhostSegment: null,
+      targetCurrentState: null,
+      closestApproach: null,
+      isImpactedNow,
+      hasFutureImpact,
+      isTleStale: false,
+      j2Rates: null,
+    };
+  }
+
+  // 3. Numerical J2 RK45 Mode (Worker-cached multi-orbit trajectory)
   if (doc.physicsModelId === 'j2_rk45') {
     const currentState = computeCurrentState(doc, simTimeSec, numericalCache);
     const elements = stateVectorToElements(currentState, body.mu, doc.editorNominalAngles);
@@ -120,12 +205,15 @@ export function computeDerivedView(
 
     return {
       currentState,
+      activeBodyId: currentState.bodyId,
       elements,
       activeSegmentIndex: 0,
       activeSegment: seg,
       segments: [seg],
       evaluatedNodes: [],
       totalDvMps: 0,
+      soiEvents: [],
+      flybys: [],
       baselineGhostSegment,
       pinnedGhostSegments,
       targetGhostSegment: null,
@@ -140,7 +228,7 @@ export function computeDerivedView(
     };
   }
 
-  // 3. Analytical Two-Body Keplerian + Chronological Maneuver Ledger
+  // 4. Analytical Two-Body Keplerian + Chronological Maneuver Ledger
   const chain = evaluateManeuverChain(
     doc.initialState,
     doc.maneuverLedger,
@@ -197,12 +285,15 @@ export function computeDerivedView(
 
   return {
     currentState,
+    activeBodyId: currentState.bodyId,
     elements,
     activeSegmentIndex,
     activeSegment,
     segments: chain.segments,
     evaluatedNodes: chain.evaluatedNodes,
     totalDvMps: chain.totalDvMps,
+    soiEvents: [],
+    flybys: [],
     baselineGhostSegment,
     pinnedGhostSegments,
     targetGhostSegment,

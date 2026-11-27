@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { X, Satellite, Cpu, Sparkles, ArrowRightLeft, AlertTriangle } from 'lucide-react';
+import { X, Satellite, Cpu, Sparkles, ArrowRightLeft, AlertTriangle, Globe2 } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import { REAL_WORLD_PRESETS, SAMPLE_ISS_TLE, type RealWorldPreset } from '../../scenarios/presets';
 import { KEPLERIAN_CAPABILITIES } from '../../physics/propagators/keplerian';
 import { J2_CAPABILITIES } from '../../physics/propagators/j2';
 import { SGP4_CAPABILITIES } from '../../physics/propagators/sgp4Adapter';
-import type { PhysicsModelId } from '../../physics/types';
+import { PATCHED_CONICS_CAPABILITIES } from '../../physics/propagators/patchedConics';
+import type { BodySystemId, PhysicsModelId } from '../../physics/types';
 
 export const PresetsTleDrawer: React.FC = () => {
   const activeDrawer = useTrajectoryStore((s) => s.viewport.activeDrawer);
@@ -13,6 +14,7 @@ export const PresetsTleDrawer: React.FC = () => {
   const setActiveDrawer = useTrajectoryStore((s) => s.setActiveDrawer);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
   const setGroundTrackOpen = useTrajectoryStore((s) => s.setGroundTrackOpen);
+  const setTimeWarp = useTrajectoryStore((s) => s.setTimeWarp);
 
   const [tleInput, setTleInput] = useState(
     `${SAMPLE_ISS_TLE.name}\n${SAMPLE_ISS_TLE.line1}\n${SAMPLE_ISS_TLE.line2}`
@@ -26,6 +28,9 @@ export const PresetsTleDrawer: React.FC = () => {
     dispatch({ type: 'LOAD_DOCUMENT', doc: nextDoc, resetTime: true });
     if (preset.recommendedGroundTrack !== undefined) {
       setGroundTrackOpen(preset.recommendedGroundTrack);
+    }
+    if (preset.recommendedTimeWarp !== undefined) {
+      setTimeWarp(preset.recommendedTimeWarp);
     }
     setActiveDrawer('none');
   };
@@ -43,6 +48,10 @@ export const PresetsTleDrawer: React.FC = () => {
 
   const switchModel = (modelId: PhysicsModelId) => {
     dispatch({ type: 'SWITCH_PHYSICS_MODEL', modelId });
+  };
+
+  const switchSystem = (bodySystemId: BodySystemId) => {
+    dispatch({ type: 'SWITCH_BODY_SYSTEM', bodySystemId });
   };
 
   const isSgp4 = doc.physicsModelId === 'sgp4';
@@ -82,6 +91,51 @@ export const PresetsTleDrawer: React.FC = () => {
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
+        {/* 0. Multi-Body System Selector (M4b) */}
+        <section
+          className="space-y-2 rounded-lg border p-3"
+          style={{
+            borderColor: 'var(--border-subtle)',
+            background: 'var(--surface-elevated)',
+          }}
+        >
+          <div className="flex items-center gap-1.5 font-bold">
+            <Globe2 className="h-3.5 w-3.5" style={{ color: 'var(--accent-prograde)' }} />
+            <span>Celestial Body System</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                { id: 'earth_only', label: 'Earth Only', sub: 'Equatorial BCI' },
+                { id: 'earth_moon', label: 'Earth–Moon', sub: 'Lunar SOI' },
+                { id: 'solar_system', label: 'Solar System', sub: 'Ecliptic J2000' },
+              ] as const
+            ).map((sys) => {
+              const active = doc.bodySystemId === sys.id;
+              return (
+                <button
+                  key={sys.id}
+                  type="button"
+                  data-testid={`system-${sys.id}`}
+                  onClick={() => switchSystem(sys.id)}
+                  className="rounded-md border px-2 py-2 text-left transition-colors"
+                  style={{
+                    borderColor: active ? 'var(--accent-prograde)' : 'var(--border-strong)',
+                    background: active
+                      ? 'color-mix(in srgb, var(--accent-prograde) 16%, var(--bg-canvas))'
+                      : 'var(--bg-canvas)',
+                  }}
+                >
+                  <div className="font-semibold">{sys.label}</div>
+                  <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                    {sys.sub}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         {/* 1. Physics Engine Selector */}
         <section
           className="space-y-2 rounded-lg border p-3"
@@ -95,12 +149,12 @@ export const PresetsTleDrawer: React.FC = () => {
             <span>Physics Propagation Engine</span>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5">
             <button
               type="button"
               data-testid="engine-keplerian"
               onClick={() => switchModel('keplerian')}
-              className="rounded-md border px-2.5 py-2 text-left transition-colors"
+              className="rounded-md border px-2 py-2 text-left transition-colors"
               style={{
                 borderColor:
                   doc.physicsModelId === 'keplerian'
@@ -112,9 +166,31 @@ export const PresetsTleDrawer: React.FC = () => {
                     : 'var(--bg-canvas)',
               }}
             >
-              <div className="font-semibold">Two-Body Kepler</div>
+              <div className="font-semibold">Kepler</div>
               <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                Analytical · Instant
+                2-Body Exact
+              </div>
+            </button>
+
+            <button
+              type="button"
+              data-testid="engine-patched_conics"
+              onClick={() => switchModel('patched_conics')}
+              className="rounded-md border px-2 py-2 text-left transition-colors"
+              style={{
+                borderColor:
+                  doc.physicsModelId === 'patched_conics'
+                    ? 'var(--accent-prograde)'
+                    : 'var(--border-strong)',
+                background:
+                  doc.physicsModelId === 'patched_conics'
+                    ? 'color-mix(in srgb, var(--accent-prograde) 16%, var(--bg-canvas))'
+                    : 'var(--bg-canvas)',
+              }}
+            >
+              <div className="font-semibold">Patched</div>
+              <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                Multi-Body SOI
               </div>
             </button>
 
@@ -122,7 +198,7 @@ export const PresetsTleDrawer: React.FC = () => {
               type="button"
               data-testid="engine-j2_rk45"
               onClick={() => switchModel('j2_rk45')}
-              className="rounded-md border px-2.5 py-2 text-left transition-colors"
+              className="rounded-md border px-2 py-2 text-left transition-colors"
               style={{
                 borderColor:
                   doc.physicsModelId === 'j2_rk45'
@@ -134,9 +210,9 @@ export const PresetsTleDrawer: React.FC = () => {
                     : 'var(--bg-canvas)',
               }}
             >
-              <div className="font-semibold">J₂ Oblateness (RK45)</div>
+              <div className="font-semibold">J₂ RK45</div>
               <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                Web Worker · Precession
+                Oblateness
               </div>
             </button>
           </div>
@@ -146,7 +222,9 @@ export const PresetsTleDrawer: React.FC = () => {
               ? SGP4_CAPABILITIES.validitySummary
               : doc.physicsModelId === 'j2_rk45'
                 ? J2_CAPABILITIES.validitySummary
-                : KEPLERIAN_CAPABILITIES.validitySummary}
+                : doc.physicsModelId === 'patched_conics'
+                  ? PATCHED_CONICS_CAPABILITIES.validitySummary
+                  : KEPLERIAN_CAPABILITIES.validitySummary}
           </p>
 
           {isSgp4 && (

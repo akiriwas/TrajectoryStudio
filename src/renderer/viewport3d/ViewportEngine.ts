@@ -6,13 +6,21 @@ import type { TrajectoryStoreState } from '../../state/store';
 import { computeDerivedView } from '../../state/selectors';
 import { getBody } from '../../physics/constants/bodies';
 import { findNextPassageEpochOnSegment } from '../../physics/maneuvers/ledger';
-import { createScaleContext, physicsDirToScene, physicsToScene, sceneToPhysics } from '../scale';
+import {
+  createSystemScaleContext,
+  localBodyDirToScene,
+  localBodyPosToScene,
+  physicsDirToScene,
+  sceneToPhysics,
+} from '../scale';
 import { getScenePalette } from '../themePalette';
 import { BodyMesh } from './BodyMesh';
+import { MultiBodySystemLayer } from './MultiBodySystemLayer';
 import { OrbitLines } from './OrbitLines';
 import { GeometricOverlays } from './GeometricOverlays';
 import { ManeuverGizmo, type GizmoHandleInfo } from './ManeuverGizmo';
 import { getOrbitalFrameBasis } from '../../physics/kepler/coe';
+import { getSystemRootBody, isEclipticSystem } from '../../physics/ephemeris/analytical';
 import type { CameraPresetId, DerivedSimulationView } from '../../state/types';
 import type { Vec3 } from '../../physics/types';
 
@@ -73,6 +81,7 @@ export class ViewportEngine {
   private readonly sunLight: THREE.DirectionalLight;
   private readonly starfield: THREE.Points;
   private readonly bodyMesh = new BodyMesh();
+  private readonly multiBodyLayer = new MultiBodySystemLayer();
   private readonly orbitLines = new OrbitLines();
   private readonly overlays = new GeometricOverlays();
   private readonly maneuverGizmo = new ManeuverGizmo();
@@ -137,6 +146,7 @@ export class ViewportEngine {
     this.starfield = createStarfield();
     this.scene.add(this.starfield);
     this.scene.add(this.bodyMesh.group);
+    this.scene.add(this.multiBodyLayer.group);
     this.scene.add(this.orbitLines.group);
     this.scene.add(this.overlays.group);
     this.scene.add(this.maneuverGizmo.group);
@@ -313,11 +323,15 @@ export class ViewportEngine {
       const segIdx = hit.object.userData?.segmentIndex as number | undefined;
       const seg = this.latestDerivedView.segments.find((s) => s.segmentIndex === segIdx);
       if (seg) {
-        const body = getBody(state.doc.primaryBodyId);
-        const ctx = createScaleContext(body.id);
+        const segBody = getBody(seg.bodyId);
+        const ctx = createSystemScaleContext(
+          state.doc.bodySystemId,
+          state.viewport.focusBodyId,
+          state.viewport.simTimeSec
+        );
         const clickPosBci = sceneToPhysics(hit.point, ctx);
         const minEpoch = Math.max(state.viewport.simTimeSec, seg.initialState.epochSec);
-        const nextEpoch = findNextPassageEpochOnSegment(seg, clickPosBci, minEpoch, body);
+        const nextEpoch = findNextPassageEpochOnSegment(seg, clickPosBci, minEpoch, segBody);
         if (nextEpoch !== null) {
           state.dispatch({
             type: 'ADD_MANEUVER_NODE',
@@ -354,14 +368,45 @@ export class ViewportEngine {
 
   private applyCameraPreset(preset: CameraPresetId): void {
     const state = this.store.getState();
-    const body = getBody(state.doc.primaryBodyId);
-    const ctx = createScaleContext(body.id);
-    const view = computeDerivedView(state.doc, state.viewport.simTimeSec, state.viewport.editingBaselineGhost);
-    const coe = view.elements;
-    const dist = Math.max(
-      4.5,
-      Math.min(40, ((coe.apoapsisRadius ?? Math.max(coe.periapsisRadius * 4, coe.currentRadius * 1.8)) / ctx.metersPerUnit) * 2.2)
+    const { doc, viewport } = state;
+    const ctx = createSystemScaleContext(doc.bodySystemId, viewport.focusBodyId, viewport.simTimeSec);
+    const view = computeDerivedView(
+      doc,
+      viewport.simTimeSec,
+      viewport.editingBaselineGhost,
+      viewport.numericalSegmentCache
     );
+    const coe = view.elements;
+    const rootId = getSystemRootBody(doc.bodySystemId);
+
+    let dist: number;
+    if (doc.bodySystemId === 'solar_system' && viewport.focusBodyId === 'sun') {
+      // Frame inner/outer Solar System encounters cleanly (Mars ~114 units, Jupiter ~389 units)
+      const hasOuterTarget =
+        view.soiEvents.some((e) => e.metadata?.toBody === 'jupiter') ||
+        coe.currentRadius > 2.2e11;
+      dist = hasOuterTarget ? 540 : 210;
+    } else if (doc.bodySystemId === 'earth_moon' && viewport.focusBodyId === 'earth') {
+      // Frame Earth + entire Moon orbit (~60.3 Earth radii) + Moon SOI encounter cleanly
+      dist = 158;
+    } else if (doc.bodySystemId !== 'earth_only' && viewport.focusBodyId !== rootId) {
+      // Child body focus (Moon, Mars, Jupiter, etc.): frame the hyperbolic flyby & SOI close-up!
+      const focusSeg = view.segments.find((s) => s.bodyId === viewport.focusBodyId);
+      const focusRpUnits = focusSeg
+        ? focusSeg.elements.periapsisRadius / ctx.metersPerUnit
+        : 4;
+      dist = Math.max(8, Math.min(48, focusRpUnits * 3.8));
+    } else {
+      dist = Math.max(
+        4.5,
+        Math.min(
+          40,
+          ((coe.apoapsisRadius ?? Math.max(coe.periapsisRadius * 4, coe.currentRadius * 1.8)) /
+            ctx.metersPerUnit) *
+            2.2
+        )
+      );
+    }
 
     const nextPos = new THREE.Vector3();
     const nextTarget = new THREE.Vector3(0, 0, 0);
@@ -371,10 +416,10 @@ export class ViewportEngine {
         nextPos.set(dist * 0.72, dist * 0.54, dist * 0.78);
         break;
       case 'equatorial':
-        nextPos.set(0, 0.15, dist * 1.15);
+        nextPos.set(0, 0.15 * (dist / 8), dist * 1.15);
         break;
       case 'polar':
-        nextPos.set(0, dist * 1.25, 0.01);
+        nextPos.set(0, dist * 1.25, 0.01 * dist);
         break;
       case 'orbital_normal': {
         const { wHat } = getOrbitalFrameBasis(coe);
@@ -383,10 +428,23 @@ export class ViewportEngine {
         break;
       }
       case 'chase': {
-        const scPos = physicsToScene(view.currentState.r, ctx);
-        const vDir = physicsDirToScene(view.currentState.v).normalize();
+        const scPos = localBodyPosToScene(
+          view.currentState.r,
+          view.currentState.bodyId,
+          view.currentState.epochSec,
+          ctx
+        );
+        const vDir = localBodyDirToScene(
+          view.currentState.v,
+          view.currentState.bodyId,
+          ctx
+        ).normalize();
+        const chaseOffset = Math.max(1.6, dist * 0.12);
         nextTarget.copy(scPos);
-        nextPos.copy(scPos).addScaledVector(vDir, -1.6).add(new THREE.Vector3(0, 0.85, 0.85));
+        nextPos
+          .copy(scPos)
+          .addScaledVector(vDir, -chaseOffset)
+          .add(new THREE.Vector3(0, chaseOffset * 0.55, chaseOffset * 0.55));
         break;
       }
     }
@@ -409,9 +467,30 @@ export class ViewportEngine {
     if (this.disposed) return;
     const state = this.store.getState();
     const { doc, viewport } = state;
-    const body = getBody(doc.primaryBodyId);
-    const ctx = createScaleContext(body.id);
+    const focusBody = getBody(viewport.focusBodyId);
+    const ctx = createSystemScaleContext(doc.bodySystemId, viewport.focusBodyId, viewport.simTimeSec);
     const palette = getScenePalette(viewport.theme);
+
+    // Dynamically adjust frustum & zoom limits for Earth-only, Earth–Moon, and Solar System scales
+    const desiredFar =
+      doc.bodySystemId === 'solar_system'
+        ? 14000
+        : doc.bodySystemId === 'earth_moon'
+          ? 2400
+          : 800;
+    if (this.camera.far !== desiredFar) {
+      this.camera.far = desiredFar;
+      this.camera.updateProjectionMatrix();
+    }
+    this.controls.maxDistance =
+      doc.bodySystemId === 'solar_system' && viewport.focusBodyId === 'sun'
+        ? 2200
+        : doc.bodySystemId === 'earth_moon'
+          ? 420
+          : 220;
+    this.starfield.scale.setScalar(
+      doc.bodySystemId === 'solar_system' ? 12 : doc.bodySystemId === 'earth_moon' ? 2.5 : 1
+    );
 
     if (!(this.scene.background instanceof THREE.Color) || this.scene.background.getHex() !== palette.background) {
       this.scene.background = new THREE.Color(palette.background);
@@ -437,14 +516,44 @@ export class ViewportEngine {
     }
 
     if (viewport.cameraPreset === 'chase' && !this.cameraTargetLerp) {
-      const scPos = physicsToScene(view.currentState.r, ctx);
+      const scPos = localBodyPosToScene(
+        view.currentState.r,
+        view.currentState.bodyId,
+        view.currentState.epochSec,
+        ctx
+      );
       this.controls.target.lerp(scPos, 0.12);
     }
 
     const spotlight = viewport.activeElement ?? viewport.hoveredElement;
-    this.bodyMesh.update(body, viewport.simTimeSec, viewport.theme, palette);
+    const isSolarOverview = doc.bodySystemId === 'solar_system' && viewport.focusBodyId === 'sun';
+    const applyObliquity = isEclipticSystem(doc.bodySystemId) && viewport.focusBodyId !== 'sun';
+    const sunOverviewScale = isSolarOverview ? 4.2 : 1;
+
+    this.bodyMesh.update(focusBody, viewport.simTimeSec, viewport.theme, palette, {
+      applyObliquity,
+      visualRadiusScale: sunOverviewScale,
+    });
+    this.multiBodyLayer.update(
+      doc.bodySystemId,
+      view,
+      ctx,
+      viewport.overlays,
+      viewport.theme,
+      palette,
+      this.camera
+    );
     this.orbitLines.update(view, ctx, palette, this.camera);
-    this.overlays.update(view, body, ctx, viewport.overlays, spotlight, palette);
+
+    // Show body-centered COE geometric overlays when focused on the spacecraft's active body (or single-body mode)
+    const showLocalCoeOverlays =
+      doc.bodySystemId === 'earth_only' ||
+      (viewport.focusBodyId === view.activeBodyId && !isSolarOverview);
+    this.overlays.group.visible = showLocalCoeOverlays;
+    if (showLocalCoeOverlays) {
+      this.overlays.update(view, focusBody, ctx, viewport.overlays, spotlight, palette);
+    }
+
     this.maneuverGizmo.update(
       view,
       viewport.selectedNodeId,
@@ -506,6 +615,7 @@ export class ViewportEngine {
     dom.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.controls.dispose();
     this.bodyMesh.dispose();
+    this.multiBodyLayer.dispose();
     this.orbitLines.dispose();
     this.overlays.dispose();
     this.maneuverGizmo.dispose();

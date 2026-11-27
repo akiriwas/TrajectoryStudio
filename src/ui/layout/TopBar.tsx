@@ -103,7 +103,11 @@ export const TopBar: React.FC = () => {
                 color: 'var(--accent-warning)',
               }}
             >
-              {physicsModelId === 'sgp4' ? 'SGP4' : 'J₂'}
+              {physicsModelId === 'sgp4'
+                ? 'SGP4'
+                : physicsModelId === 'patched_conics'
+                  ? 'Patched'
+                  : 'J₂'}
             </span>
           )}
         </button>

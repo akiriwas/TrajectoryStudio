@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Camera, Layers, ChevronDown } from 'lucide-react';
+import { Camera, Layers, ChevronDown, Crosshair } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import type { CameraPresetId, OverlayVisibilityConfig } from '../../state/types';
+import { getSystemBodies } from '../../physics/ephemeris/analytical';
+import { CELESTIAL_BODIES } from '../../physics/constants/bodies';
 
 const CAMERA_PRESETS: { id: CameraPresetId; label: string }[] = [
   { id: 'free', label: '3D' },
@@ -20,16 +22,23 @@ const OVERLAY_ITEMS: { key: keyof OverlayVisibilityConfig; label: string }[] = [
   { key: 'angleArcs', label: 'Angle Arcs (i, Ω, ω, ν)' },
   { key: 'vectorsRV', label: 'Position (r) & Velocity (v)' },
   { key: 'vectorsHE', label: 'Ang. Mom. (h) & Ecc. (e)' },
+  { key: 'soiSpheres', label: 'SOI Spheres (Multi-Body)' },
   { key: 'labels', label: '3D Callout Labels' },
 ];
 
 export const OverlayMenu: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const bodySystemId = useTrajectoryStore((s) => s.doc.bodySystemId);
   const cameraPreset = useTrajectoryStore((s) => s.viewport.cameraPreset);
+  const focusBodyId = useTrajectoryStore((s) => s.viewport.focusBodyId);
   const overlays = useTrajectoryStore((s) => s.viewport.overlays);
   const setCameraPreset = useTrajectoryStore((s) => s.setCameraPreset);
+  const setFocusBody = useTrajectoryStore((s) => s.setFocusBody);
   const setOverlay = useTrajectoryStore((s) => s.setOverlay);
   const applyOverlayPreset = useTrajectoryStore((s) => s.applyOverlayPreset);
+
+  const systemBodies = getSystemBodies(bodySystemId);
+  const isMultiBody = systemBodies.length > 1;
 
   return (
     <div className="pointer-events-auto absolute left-3 top-3 z-20 flex flex-wrap items-center gap-2">
@@ -62,6 +71,40 @@ export const OverlayMenu: React.FC = () => {
           );
         })}
       </div>
+
+      {/* Floating-Origin Body Focus Switcher (Multi-Body Mode — M4b) */}
+      {isMultiBody && (
+        <div
+          data-testid="focus-body-bar"
+          className="flex items-center gap-1 rounded-lg border p-1 shadow-md backdrop-blur"
+          style={{
+            background: 'var(--surface-panel)',
+            borderColor: 'var(--accent-warning)',
+          }}
+        >
+          <Crosshair className="ml-1.5 mr-0.5 h-3.5 w-3.5" style={{ color: 'var(--accent-warning)' }} />
+          {systemBodies.map((id) => {
+            const active = focusBodyId === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                data-testid={`focus-body-${id}`}
+                onClick={() => setFocusBody(id)}
+                className="rounded px-2 py-1 text-[11px] font-semibold transition-colors"
+                style={{
+                  background: active
+                    ? 'color-mix(in srgb, var(--accent-warning) 22%, transparent)'
+                    : 'transparent',
+                  color: active ? 'var(--accent-warning)' : 'var(--text-secondary)',
+                }}
+              >
+                {CELESTIAL_BODIES[id].name}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Overlays Popover */}
       <div className="relative">

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { BurnAxisKey, DerivedSimulationView } from '../../state/types';
 import type { SceneScaleContext } from '../scale';
-import { physicsDirToScene, physicsToScene } from '../scale';
+import { localBodyDirToScene, localBodyPosToScene } from '../scale';
 import type { SceneThemePalette } from '../themePalette';
 import type { EvaluatedManeuverNode } from '../../physics/maneuvers/ledger';
 
@@ -107,7 +107,12 @@ export class ManeuverGizmo {
 
     for (const evNode of view.evaluatedNodes) {
       if (!evNode.preBurnState) continue;
-      const pos = physicsToScene(evNode.preBurnState.r, ctx);
+      const pos = localBodyPosToScene(
+        evNode.preBurnState.r,
+        evNode.preBurnState.bodyId,
+        evNode.preBurnState.epochSec,
+        ctx
+      );
       const isSelected = evNode.node.id === selectedNodeId;
       if (isSelected && evNode.status === 'active') {
         selectedEval = evNode;
@@ -156,7 +161,12 @@ export class ManeuverGizmo {
     // Render 6-axis VNB drag gizmo for selected active node (hidden in Presentation Mode)
     if (selectedEval && selectedEval.preBurnState && selectedEval.vnbBasis && !presentationMode) {
       this.hasActiveGizmo = true;
-      const origin = physicsToScene(selectedEval.preBurnState.r, ctx);
+      const origin = localBodyPosToScene(
+        selectedEval.preBurnState.r,
+        selectedEval.preBurnState.bodyId,
+        selectedEval.preBurnState.epochSec,
+        ctx
+      );
       this.activeNodeOrigin.copy(origin);
       this.gizmoGroup.position.copy(origin);
 
@@ -167,10 +177,11 @@ export class ManeuverGizmo {
       );
       this.gizmoGroup.add(ring);
 
+      const bId = selectedEval.preBurnState.bodyId;
       const basisDirs = [
-        physicsDirToScene(selectedEval.vnbBasis.prograde).normalize(),
-        physicsDirToScene(selectedEval.vnbBasis.normal).normalize(),
-        physicsDirToScene(selectedEval.vnbBasis.radialOut).normalize(),
+        localBodyDirToScene(selectedEval.vnbBasis.prograde, bId, ctx).normalize(),
+        localBodyDirToScene(selectedEval.vnbBasis.normal, bId, ctx).normalize(),
+        localBodyDirToScene(selectedEval.vnbBasis.radialOut, bId, ctx).normalize(),
       ];
 
       const armLen = 0.88;
