@@ -1,64 +1,85 @@
 import React, { useMemo, useState } from 'react';
-import { Sparkles, AlertTriangle, Calculator, Activity, GitCompare } from 'lucide-react';
+import {
+  Sparkles,
+  AlertTriangle,
+  Calculator,
+  Activity,
+  GitCompare,
+  ExternalLink,
+  BookOpen,
+} from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import { computeDerivedView } from '../../state/selectors';
 import { getBody, RAD_TO_DEG } from '../../physics/constants/bodies';
 import { computeOrbitDeltas } from '../../physics/maneuvers/analytics';
+import { getReferenceUrl } from '../../reference/referenceData';
 import { MathFormula } from '../components/MathFormula';
 import { ActiveLessonCard } from './ActiveLessonCard';
 import type { BurnAxisKey, CoeHighlightKey } from '../../state/types';
 
-const ELEMENT_INTUITION: Record<CoeHighlightKey, { title: string; body: string }> = {
+const ELEMENT_INTUITION: Record<CoeHighlightKey, { title: string; body: string; refId: string }> = {
   a: {
     title: 'Semi-Major Axis (a) — Orbit Size & Energy',
     body: 'Sets the overall size of the orbit and its specific mechanical energy (ε = −μ / 2a). Bigger semi-major axis means a longer orbital period (Kepler’s 3rd Law). For hyperbolic escape (e > 1), a becomes negative.',
+    refId: 'semi-major-axis',
   },
   e: {
     title: 'Eccentricity (e) — Orbit Shape',
     body: 'Controls how stretched the orbit is: e = 0 is a perfect circle, 0 < e < 1 is an ellipse, e = 1 is a parabolic escape boundary, and e > 1 is a hyperbolic flyby/escape trajectory.',
+    refId: 'eccentricity',
   },
   i: {
     title: 'Inclination (i) — Orbital Tilt',
     body: 'The angle between the Equatorial Plane and your Orbital Plane. 0° orbits above the equator, 90° flies over both poles, and i > 90° is retrograde (against the planet’s rotation).',
+    refId: 'inclination',
   },
   raan: {
     title: 'RAAN (Ω) — Swivel Around the Poles',
     body: 'Longitude of the Ascending Node: the angle in the equatorial plane from the Vernal Equinox reference direction (Υ) to where your orbit climbs northward through the equator (AN).',
+    refId: 'raan',
   },
   argp: {
     title: 'Argument of Periapsis (ω) — Rotate in Plane',
     body: 'Spins the ellipse inside its own orbital plane: the angle from the Ascending Node (AN) to Periapsis (Pe), setting which latitude gets the lowest/highest pass.',
+    refId: 'arg-periapsis',
   },
   nu: {
     title: 'True Anomaly (ν) — Where the Spacecraft Is Now',
     body: 'The spacecraft’s current angle along the orbit measured from Periapsis (Pe). By Kepler’s 2nd Law, the spacecraft moves fastest at Pe (ν = 0°) and slowest at Ap (ν = 180°).',
+    refId: 'true-anomaly',
   },
 };
 
-const BURN_INTUITION: Record<BurnAxisKey, { title: string; body: string }> = {
+const BURN_INTUITION: Record<BurnAxisKey, { title: string; body: string; refId: string }> = {
   prograde: {
     title: 'Prograde Burn (+v̂) — Raise the Opposite Side',
     body: 'Burning along your velocity adds maximum mechanical energy (Oberth effect!), lifting the opposite side of your orbit while keeping your current burn point anchored. Burn at Pe to raise Ap, or at Ap to circularize.',
+    refId: 'vnb-frame',
   },
   retrograde: {
     title: 'Retrograde Burn (−v̂) — Lower the Opposite Side',
     body: 'Burning opposite your velocity removes orbital energy, dropping the opposite side of your orbit. Burn retrograde at Ap to lower Pe (or de-orbit into the planet).',
+    refId: 'vnb-frame',
   },
   normal: {
     title: 'Normal Burn (+n̂) — Tilt the Orbital Plane',
     body: 'Fires perpendicular to the orbital plane, rotating your inclination around the burn point. Plane changes cost Δv = 2v·sin(Δi/2), so they are vastly cheaper at Apoapsis where speed v is lowest!',
+    refId: 'vnb-frame',
   },
   antinormal: {
     title: 'Anti-Normal Burn (−n̂) — Tilt Plane Opposite',
     body: 'Rotates the orbital plane in the opposite direction around the burn point. Always try placing plane-change nodes at an Ascending or Descending Node near Apoapsis.',
+    refId: 'vnb-frame',
   },
   radial_out: {
     title: 'Radial Out Burn (+b̂) — Twist the Orbit In-Plane',
     body: 'Fires outward perpendicular to your velocity in the orbital plane. This rotates the Line of Apsides (shifting ω) without changing specific energy as efficiently as a Prograde burn.',
+    refId: 'vnb-frame',
   },
   radial_in: {
     title: 'Radial In Burn (−b̂) — Twist Orbit Opposite',
     body: 'Fires inward perpendicular to your velocity in the orbital plane, rotating the ellipse in the opposite sense and shifting where Periapsis and Apoapsis occur.',
+    refId: 'vnb-frame',
   },
 };
 
@@ -100,7 +121,6 @@ export const TelemetryPanel: React.FC = () => {
   const apAltKm = coe.apoapsisRadius !== null ? (coe.apoapsisRadius - body.radius) / 1000 : null;
   const curAltKm = (coe.currentRadius - body.radius) / 1000;
 
-  // Comparison Deltas: compare final post-burn segment vs current segment, OR current vs pinned/editing ghost
   const comparison = useMemo(() => {
     const lastSeg = view.segments[view.segments.length - 1];
     if (lastSeg && lastSeg.segmentIndex > view.activeSegmentIndex) {
@@ -131,10 +151,10 @@ export const TelemetryPanel: React.FC = () => {
       ? ELEMENT_INTUITION[focusKey]
       : {
           title: 'Interactive Orbital Workbench',
-          body: 'Hover or drag any orbital element to spotlight its 3D geometry, or switch to Maneuvers (or click the orbit) to plan KSP-style burns and compare post-burn trajectories live.',
+          body: 'Hover or drag any orbital element to spotlight its 3D geometry, or switch to Maneuvers (or click the orbit) to plan KSP-style burns. Click any readout, equation, or variable below to open its full explanation in a new tab.',
+          refId: 'vis-viva',
         };
 
-  // Live formatted numbers for KaTeX equations (km, km/s, km^3/s^2)
   const muKm = (body.mu / 1e9).toFixed(0);
   const rKm = (coe.currentRadius / 1000).toFixed(0);
   const aKmStr = Number.isFinite(coe.semiMajorAxis)
@@ -196,7 +216,7 @@ export const TelemetryPanel: React.FC = () => {
         {/* Active Guided Lesson or Educator Prompt Card */}
         <ActiveLessonCard view={view} />
 
-        {/* Contextual Plain-English Intuition Card (always visible at top) */}
+        {/* Contextual Plain-English Intuition Card */}
         <section
           className="rounded-lg border p-3"
           style={{
@@ -208,12 +228,25 @@ export const TelemetryPanel: React.FC = () => {
             background: 'var(--surface-elevated)',
           }}
         >
-          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold">
-            <Sparkles
-              className="h-3.5 w-3.5 shrink-0"
-              style={{ color: activeBurnAxis ? 'var(--accent-warning)' : 'var(--accent-primary)' }}
-            />
-            <span>{intuition.title}</span>
+          <div className="mb-1 flex items-center justify-between gap-2 text-xs font-semibold">
+            <div className="flex items-center gap-1.5">
+              <Sparkles
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: activeBurnAxis ? 'var(--accent-warning)' : 'var(--accent-primary)' }}
+              />
+              <span>{intuition.title}</span>
+            </div>
+            <a
+              href={getReferenceUrl(intuition.refId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open detailed explanation in a new tab"
+              aria-label={`Read more about ${intuition.title}`}
+              className="shrink-0 opacity-70 hover:opacity-100"
+              style={{ color: 'var(--accent-primary)' }}
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
           </div>
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             {intuition.body}
@@ -251,12 +284,15 @@ export const TelemetryPanel: React.FC = () => {
               background: 'color-mix(in srgb, var(--accent-warning) 8%, var(--surface-elevated))',
             }}
           >
-            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-warning)' }}>
+            <div
+              className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider"
+              style={{ color: 'var(--accent-warning)' }}
+            >
               <GitCompare className="h-3.5 w-3.5" />
               <span>{comparison.label}</span>
             </div>
             <dl className="grid grid-cols-2 gap-1.5 text-[11px]">
-              <DeltaChip label="ΔPe Alt" value={formatSigned(comparison.deltas.deltaPeKm, 0, 'km')} />
+              <DeltaChip label="ΔPe Alt" value={formatSigned(comparison.deltas.deltaPeKm, 0, 'km')} refId="periapsis" />
               <DeltaChip
                 label="ΔAp Alt"
                 value={
@@ -264,6 +300,7 @@ export const TelemetryPanel: React.FC = () => {
                     ? formatSigned(comparison.deltas.deltaApKm, 0, 'km')
                     : 'Escape'
                 }
+                refId="apoapsis"
               />
               <DeltaChip
                 label="ΔPeriod"
@@ -272,10 +309,11 @@ export const TelemetryPanel: React.FC = () => {
                     ? formatDuration(comparison.deltas.deltaPeriodSec)
                     : '∞'
                 }
+                refId="orbital-period"
               />
-              <DeltaChip label="ΔInclination" value={formatSigned(comparison.deltas.deltaIncDeg, 2, '°')} />
-              <DeltaChip label="ΔEccentricity" value={formatSigned(comparison.deltas.deltaEcc, 3, '')} />
-              <DeltaChip label="ΔEnergy (ε)" value={formatSigned(comparison.deltas.deltaEnergyMjPerKg, 2, 'MJ/kg')} />
+              <DeltaChip label="ΔInclination" value={formatSigned(comparison.deltas.deltaIncDeg, 2, '°')} refId="inclination" />
+              <DeltaChip label="ΔEccentricity" value={formatSigned(comparison.deltas.deltaEcc, 3, '')} refId="eccentricity" />
+              <DeltaChip label="ΔEnergy (ε)" value={formatSigned(comparison.deltas.deltaEnergyMjPerKg, 2, 'MJ/kg')} refId="specific-energy" />
             </dl>
           </section>
         )}
@@ -305,24 +343,39 @@ export const TelemetryPanel: React.FC = () => {
 
         {rightTab === 'intuition' ? (
           <section aria-label="Orbital telemetry readouts" className="space-y-2">
-            <h3
-              className="text-[11px] font-semibold uppercase tracking-wider"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              Apsides & Timing
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3
+                className="text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Apsides & Timing
+              </h3>
+              <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                Click any card to learn ↗
+              </span>
+            </div>
             <dl className="grid grid-cols-2 gap-2 text-xs">
               <MetricCard
                 label="Periapsis Alt"
                 value={`${peAltKm.toFixed(0)} km`}
                 danger={peAltKm <= 0}
+                refId="periapsis"
               />
               <MetricCard
                 label="Apoapsis Alt"
                 value={apAltKm !== null ? `${apAltKm.toFixed(0)} km` : '∞ (Escape)'}
+                refId="apoapsis"
               />
-              <MetricCard label="Orbital Period" value={formatDuration(coe.periodSec)} />
-              <MetricCard label="Current Alt" value={`${curAltKm.toFixed(0)} km`} />
+              <MetricCard
+                label="Orbital Period"
+                value={formatDuration(coe.periodSec)}
+                refId="orbital-period"
+              />
+              <MetricCard
+                label="Current Alt"
+                value={`${curAltKm.toFixed(0)} km`}
+                refId="current-altitude"
+              />
             </dl>
 
             <h3
@@ -336,78 +389,146 @@ export const TelemetryPanel: React.FC = () => {
                 label="Speed (v)"
                 value={`${(coe.currentSpeed / 1000).toFixed(3)} km/s`}
                 testId="telemetry-speed"
+                refId="orbital-speed"
               />
               <MetricCard
                 label="Escape (v_esc)"
                 value={`${(coe.escapeSpeed / 1000).toFixed(3)} km/s`}
+                refId="escape-speed"
               />
-              <MetricCard label="Spec. Energy (ε)" value={`${energyMj} MJ/kg`} />
-              <MetricCard label="Ang. Mom. (h)" value={`${hKm2s} km²/s`} />
+              <MetricCard
+                label="Spec. Energy (ε)"
+                value={`${energyMj} MJ/kg`}
+                refId="specific-energy"
+              />
+              <MetricCard
+                label="Ang. Mom. (h)"
+                value={`${hKm2s} km²/s`}
+                refId="angular-momentum"
+              />
               <MetricCard
                 label="Flight Path (γ)"
                 value={`${(coe.flightPathAngle * RAD_TO_DEG).toFixed(2)}°`}
+                refId="flight-path-angle"
               />
-              <MetricCard label="Semi-Latus (p)" value={`${pKm} km`} />
+              <MetricCard
+                label="Semi-Latus (p)"
+                value={`${pKm} km`}
+                refId="semi-latus-rectum"
+              />
             </dl>
           </section>
         ) : (
           <section aria-label="Live astrodynamics equations" className="space-y-2.5">
+            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              Click any equation title or variable chip to open its full explanation in a new tab.
+            </p>
             <EquationCard
               title="Vis-Viva Equation (Orbital Speed)"
+              refId="vis-viva"
               formula={String.raw`v = \sqrt{\mu\left(\frac{2}{r} - \frac{1}{a}\right)}`}
               live={String.raw`= \sqrt{${muKm}\left(\frac{2}{${rKm}} - \frac{1}{${aKmStr}}\right)} = \mathbf{${vKms}\text{ km/s}}`}
+              variables={[
+                { tex: 'v', label: 'Speed', refId: 'orbital-speed' },
+                { tex: String.raw`\mu`, label: 'GM', refId: 'gravitational-parameter' },
+                { tex: 'r', label: 'Radius', refId: 'current-altitude' },
+                { tex: 'a', label: 'Semi-major', refId: 'semi-major-axis' },
+              ]}
             />
             <EquationCard
               title="Specific Mechanical Energy"
+              refId="specific-energy"
               formula={String.raw`\varepsilon = \frac{v^2}{2} - \frac{\mu}{r} = -\frac{\mu}{2a}`}
               live={String.raw`= \mathbf{${energyMj}\text{ MJ/kg}}`}
+              variables={[
+                { tex: String.raw`\varepsilon`, label: 'Energy', refId: 'specific-energy' },
+                { tex: 'v', label: 'Speed', refId: 'orbital-speed' },
+                { tex: String.raw`\mu`, label: 'GM', refId: 'gravitational-parameter' },
+                { tex: 'a', label: 'Semi-major', refId: 'semi-major-axis' },
+              ]}
             />
             <EquationCard
               title="Kepler’s 3rd Law (Orbital Period)"
+              refId="kepler-third-law"
               formula={String.raw`T = 2\pi\sqrt{\frac{a^3}{\mu}}`}
               live={
                 coe.periodSec !== null
                   ? String.raw`= \mathbf{${formatDuration(coe.periodSec)}}`
                   : String.raw`\text{Unbound (}e \ge 1\text{, escape trajectory)}`
               }
+              variables={[
+                { tex: 'T', label: 'Period', refId: 'orbital-period' },
+                { tex: 'a', label: 'Semi-major', refId: 'semi-major-axis' },
+                { tex: String.raw`\mu`, label: 'GM', refId: 'gravitational-parameter' },
+              ]}
             />
             <EquationCard
               title="Specific Angular Momentum"
+              refId="angular-momentum"
               formula={String.raw`h = \|\vec{r} \times \vec{v}\| = \sqrt{\mu p}`}
               live={String.raw`= \mathbf{${hKm2s}\text{ km}^2/\text{s}}`}
+              variables={[
+                { tex: 'h', label: 'Ang. Mom.', refId: 'angular-momentum' },
+                { tex: 'p', label: 'Semi-latus', refId: 'semi-latus-rectum' },
+                { tex: String.raw`\mu`, label: 'GM', refId: 'gravitational-parameter' },
+              ]}
             />
             <EquationCard
               title="Polar Conic Trajectory Equation"
+              refId="conic-equation"
               formula={String.raw`r(\nu) = \frac{p}{1 + e\cos\nu}`}
               live={String.raw`= \frac{${pKm}}{1 + ${coe.eccentricity.toFixed(3)}\cos(${nuDeg}^\circ)} = \mathbf{${rKm}\text{ km}}`}
+              variables={[
+                { tex: 'r', label: 'Radius', refId: 'current-altitude' },
+                { tex: 'p', label: 'Semi-latus', refId: 'semi-latus-rectum' },
+                { tex: 'e', label: 'Eccentricity', refId: 'eccentricity' },
+                { tex: String.raw`\nu`, label: 'True Anom.', refId: 'true-anomaly' },
+              ]}
             />
-            <div
-              className="rounded-lg border p-2.5 text-[11px] leading-relaxed"
+            <a
+              href={getReferenceUrl('vnb-frame')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block rounded-lg border p-2.5 text-[11px] leading-relaxed transition-colors hover:border-sky-400/60"
               style={{
                 borderColor: 'var(--border-subtle)',
                 background: 'var(--surface-elevated)',
                 color: 'var(--text-secondary)',
               }}
             >
-              <strong>Maneuver Frame Note (VNB):</strong> Prograde (<MathFormula tex="\hat{v}" />)
-              always aligns with velocity <MathFormula tex="\vec{v}" /> and Radial Out (
+              <div className="mb-1 flex items-center justify-between font-semibold" style={{ color: 'var(--text-primary)' }}>
+                <span>Maneuver Frame Note (VNB)</span>
+                <ExternalLink className="h-3 w-3" style={{ color: 'var(--accent-primary)' }} />
+              </div>
+              Prograde (<MathFormula tex="\hat{v}" />) always aligns with velocity{' '}
+              <MathFormula tex="\vec{v}" /> and Radial Out (
               <MathFormula tex="\hat{b} = \hat{v} \times \hat{n}" />) stays strictly orthogonal,
               differing from position <MathFormula tex="\hat{r}" /> by the flight-path angle{' '}
               <MathFormula tex={`\\gamma = ${(coe.flightPathAngle * RAD_TO_DEG).toFixed(1)}^\\circ`} />.
-            </div>
+            </a>
           </section>
         )}
       </div>
 
       <div
-        className="border-t px-3 py-2 text-[10px]"
+        className="flex items-center justify-between gap-2 border-t px-3 py-2 text-[10px]"
         style={{
           borderColor: 'var(--border-subtle)',
           color: 'var(--text-muted)',
         }}
       >
-        Pure SI Float64 two-body analytical physics. Educational visualization only — not for
-        operational flight navigation.
+        <span>Educational sim — not for navigation.</span>
+        <a
+          href={getReferenceUrl('vis-viva')}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="open-full-reference"
+          className="inline-flex shrink-0 items-center gap-1 font-semibold hover:underline"
+          style={{ color: 'var(--accent-primary)' }}
+        >
+          <BookOpen className="h-3 w-3" />
+          Reference ↗
+        </a>
       </div>
     </aside>
   );
@@ -416,18 +537,25 @@ export const TelemetryPanel: React.FC = () => {
 const MetricCard: React.FC<{
   label: string;
   value: string;
+  refId: string;
   danger?: boolean;
   testId?: string;
-}> = ({ label, value, danger, testId }) => (
-  <div
-    className="rounded-md border px-2.5 py-1.5"
+}> = ({ label, value, refId, danger, testId }) => (
+  <a
+    href={getReferenceUrl(refId)}
+    target="_blank"
+    rel="noopener noreferrer"
+    data-testid={`metric-link-${refId}`}
+    title={`Explain ${label} in a new tab`}
+    className="group block rounded-md border px-2.5 py-1.5 transition-colors hover:border-sky-400/70"
     style={{
       borderColor: danger ? 'var(--accent-danger)' : 'var(--border-subtle)',
       background: 'var(--surface-elevated)',
     }}
   >
-    <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-      {label}
+    <dt className="flex items-center justify-between gap-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+      <span className="truncate">{label}</span>
+      <ExternalLink className="h-2.5 w-2.5 shrink-0 opacity-45 transition-opacity group-hover:opacity-100" />
     </dt>
     <dd
       data-testid={testId}
@@ -436,28 +564,39 @@ const MetricCard: React.FC<{
     >
       {value}
     </dd>
-  </div>
+  </a>
 );
 
-const DeltaChip: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div
-    className="rounded px-2 py-1"
+const DeltaChip: React.FC<{ label: string; value: string; refId: string }> = ({
+  label,
+  value,
+  refId,
+}) => (
+  <a
+    href={getReferenceUrl(refId)}
+    target="_blank"
+    rel="noopener noreferrer"
+    title={`Explain ${label} in a new tab`}
+    className="group block rounded px-2 py-1 transition-opacity hover:opacity-90"
     style={{ background: 'var(--bg-canvas)' }}
   >
-    <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-      {label}
+    <dt className="flex items-center justify-between text-[10px]" style={{ color: 'var(--text-muted)' }}>
+      <span>{label}</span>
+      <ExternalLink className="h-2.5 w-2.5 opacity-0 transition-opacity group-hover:opacity-80" />
     </dt>
     <dd className="tabular-nums font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>
       {value}
     </dd>
-  </div>
+  </a>
 );
 
-const EquationCard: React.FC<{ title: string; formula: string; live: string }> = ({
-  title,
-  formula,
-  live,
-}) => (
+const EquationCard: React.FC<{
+  title: string;
+  refId: string;
+  formula: string;
+  live: string;
+  variables: readonly { tex: string; label: string; refId: string }[];
+}> = ({ title, refId, formula, live, variables }) => (
   <div
     className="rounded-lg border p-2.5"
     style={{
@@ -465,9 +604,21 @@ const EquationCard: React.FC<{ title: string; formula: string; live: string }> =
       background: 'var(--surface-elevated)',
     }}
   >
-    <div className="mb-1 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-      {title}
-    </div>
+    <a
+      href={getReferenceUrl(refId)}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-testid={`eq-link-${refId}`}
+      title={`Open full explanation of ${title} in a new tab`}
+      className="group mb-1 flex items-center justify-between gap-2 text-[11px] font-semibold transition-colors hover:underline"
+      style={{ color: 'var(--text-primary)' }}
+    >
+      <span>{title}</span>
+      <ExternalLink
+        className="h-3 w-3 shrink-0 opacity-65 group-hover:opacity-100"
+        style={{ color: 'var(--accent-primary)' }}
+      />
+    </a>
     <div className="overflow-x-auto py-0.5 text-xs">
       <MathFormula tex={formula} displayMode />
     </div>
@@ -476,6 +627,28 @@ const EquationCard: React.FC<{ title: string; formula: string; live: string }> =
       style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-primary)' }}
     >
       <MathFormula tex={live} />
+    </div>
+    <div className="mt-2 flex flex-wrap gap-1 border-t pt-1.5" style={{ borderColor: 'var(--border-subtle)' }}>
+      {variables.map((v) => (
+        <a
+          key={`${refId}-${v.refId}-${v.label}`}
+          href={getReferenceUrl(v.refId)}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`Explain ${v.label} in a new tab`}
+          className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] transition-colors hover:border-sky-400/70"
+          style={{
+            borderColor: 'var(--border-strong)',
+            background: 'var(--bg-canvas)',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          <span style={{ color: 'var(--accent-primary)' }}>
+            <MathFormula tex={v.tex} />
+          </span>
+          <span>{v.label}</span>
+        </a>
+      ))}
     </div>
   </div>
 );

@@ -57,6 +57,14 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+html.reference-scroll,
+html.reference-scroll body,
+html.reference-scroll #root {
+  height: auto;
+  min-height: 100%;
+  overflow: auto;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

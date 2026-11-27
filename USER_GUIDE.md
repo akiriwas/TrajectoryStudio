@@ -97,7 +97,7 @@ When a node is selected, its 6 orthogonal **VNB (KSP)** handles appear in 3D spa
 ## 5. Live KaTeX Math Bridge, Deltas & 2D Ground Track
 
 - **Comparison Deltas (Right Panel):** Whenever a maneuver node is planned or a ghost orbit is pinned/active, the right panel automatically computes live **$\Delta Pe$, $\Delta Ap$, $\Delta T$, $\Delta i$, $\Delta e$, and $\Delta\varepsilon$**.
-- **Live Math Tab (Right Panel):** Click **Live Math** to inspect real-time KaTeX-rendered astrodynamics equations (Vis-Viva, Specific Energy, Kepler's 3rd Law, Angular Momentum, Polar Conic equation, and VNB vs. RTN flight-path angle notes) populated with live values from your orbit.
+- **Live Math Tab & Interactive Reference Guide (Right Panel):** Click **Live Math** to inspect real-time KaTeX-rendered astrodynamics equations (Vis-Viva, Specific Energy, Kepler's 3rd Law, Angular Momentum, Polar Conic equation, and VNB flight-path angle notes) populated with live values from your orbit. **Click any readout card in Intuition & Data, any equation header, or any variable chip (`μ`, `r`, `a`, `p`, `e`, `ν`, `γ`)** to open a dedicated Equations & Variables Reference tab scrolled directly to that concept's plain-English explanation and intuition tip.
 - **Synchronized 2D Ground Track (`Ground Track` button or `G`):** Opens a collapsible equirectangular map at the bottom showing your sub-satellite point, visibility horizon circle, past track, configurable future tracks (`1×`–`3×` orbits), and pinned ghost ground tracks—100% offline with bundled coastlines. **Drag the horizontal divider bar** between the 3D view and Ground Track to resize their relative heights (or double-click it to reset).
 
 ---

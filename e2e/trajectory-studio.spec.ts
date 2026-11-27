@@ -127,4 +127,33 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('Reference Guide: clicking a metric or equation opens anchored explanation page in a new tab', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/');
+
+    // Click Periapsis Alt card in Intuition & Data -> opens new tab at ?view=reference#periapsis
+    const [refPage1] = await Promise.all([
+      context.waitForEvent('page'),
+      page.getByTestId('metric-link-periapsis').click(),
+    ]);
+    await refPage1.waitForLoadState();
+    expect(refPage1.url()).toContain('?view=reference#periapsis');
+    await expect(refPage1.getByTestId('ref-section-periapsis')).toBeVisible();
+    await refPage1.close();
+
+    // Switch to Live Math and click Vis-Viva Equation -> opens new tab at ?view=reference#vis-viva
+    await page.getByTestId('tab-live-math').click();
+    const [refPage2] = await Promise.all([
+      context.waitForEvent('page'),
+      page.getByTestId('eq-link-vis-viva').click(),
+    ]);
+    await refPage2.waitForLoadState();
+    expect(refPage2.url()).toContain('?view=reference#vis-viva');
+    await expect(refPage2.getByTestId('ref-section-vis-viva')).toBeVisible();
+    await expect(refPage2.locator('.katex').first()).toBeVisible();
+    await refPage2.close();
+  });
 });
