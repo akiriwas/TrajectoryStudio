@@ -12,6 +12,8 @@ export const LessonsDrawer: React.FC = () => {
   const setGroundTrackOpen = useTrajectoryStore((s) => s.setGroundTrackOpen);
   const applyOverlayPreset = useTrajectoryStore((s) => s.applyOverlayPreset);
   const setCameraPreset = useTrajectoryStore((s) => s.setCameraPreset);
+  const setTimeWarp = useTrajectoryStore((s) => s.setTimeWarp);
+  const selectNode = useTrajectoryStore((s) => s.selectNode);
 
   if (activeDrawer !== 'lessons') return null;
 
@@ -27,6 +29,12 @@ export const LessonsDrawer: React.FC = () => {
     }
     if (lesson.workspaceDefaults.cameraPreset) {
       setCameraPreset(lesson.workspaceDefaults.cameraPreset);
+    }
+    if (lesson.workspaceDefaults.recommendedTimeWarp !== undefined) {
+      setTimeWarp(lesson.workspaceDefaults.recommendedTimeWarp);
+    }
+    if (lesson.workspaceDefaults.selectFirstNode && doc.maneuverLedger.length > 0) {
+      selectNode(doc.maneuverLedger[0]!.id);
     }
     setActiveDrawer('none');
   };
@@ -110,8 +118,14 @@ export const LessonsDrawer: React.FC = () => {
                     <span
                       className="rounded px-1.5 py-0.5 text-[10px] font-medium"
                       style={{
-                        background: 'var(--bg-canvas)',
-                        color: 'var(--text-muted)',
+                        background:
+                          lesson.difficulty === 'Advanced'
+                            ? 'color-mix(in srgb, var(--accent-warning) 16%, transparent)'
+                            : 'var(--bg-canvas)',
+                        color:
+                          lesson.difficulty === 'Advanced'
+                            ? 'var(--accent-warning)'
+                            : 'var(--text-muted)',
                       }}
                     >
                       {lesson.difficulty}

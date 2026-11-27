@@ -20,11 +20,13 @@ export const ActiveLessonCard: React.FC<{ view: DerivedSimulationView }> = ({ vi
   const setGroundTrackOpen = useTrajectoryStore((s) => s.setGroundTrackOpen);
   const applyOverlayPreset = useTrajectoryStore((s) => s.applyOverlayPreset);
   const setCameraPreset = useTrajectoryStore((s) => s.setCameraPreset);
+  const setTimeWarp = useTrajectoryStore((s) => s.setTimeWarp);
+  const selectNode = useTrajectoryStore((s) => s.selectNode);
 
   const [hintIdx, setHintIdx] = useState(-1);
 
   const lesson = getLessonById(doc.meta.activeLessonId);
-  const body = getBody(doc.primaryBodyId);
+  const body = getBody(view.activeBodyId);
   const evalRes = lesson ? lesson.evaluate(view, doc, body) : null;
 
   useEffect(() => {
@@ -75,7 +77,8 @@ export const ActiveLessonCard: React.FC<{ view: DerivedSimulationView }> = ({ vi
 
   const launchNext = () => {
     if (!nextLesson) return;
-    dispatch({ type: 'LOAD_DOCUMENT', doc: nextLesson.createDocument(), resetTime: true });
+    const nextDoc = nextLesson.createDocument();
+    dispatch({ type: 'LOAD_DOCUMENT', doc: nextDoc, resetTime: true });
     if (nextLesson.workspaceDefaults.groundTrackOpen !== undefined) {
       setGroundTrackOpen(nextLesson.workspaceDefaults.groundTrackOpen);
     }
@@ -84,6 +87,12 @@ export const ActiveLessonCard: React.FC<{ view: DerivedSimulationView }> = ({ vi
     }
     if (nextLesson.workspaceDefaults.cameraPreset) {
       setCameraPreset(nextLesson.workspaceDefaults.cameraPreset);
+    }
+    if (nextLesson.workspaceDefaults.recommendedTimeWarp !== undefined) {
+      setTimeWarp(nextLesson.workspaceDefaults.recommendedTimeWarp);
+    }
+    if (nextLesson.workspaceDefaults.selectFirstNode && nextDoc.maneuverLedger.length > 0) {
+      selectNode(nextDoc.maneuverLedger[0]!.id);
     }
   };
 
