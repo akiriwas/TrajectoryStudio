@@ -53,6 +53,10 @@ Vite prints your **Network** URL (e.g., `http://<your-lan-ip>:5173`). Open that 
 
 ## 3. Exploring the 6 Classical Orbital Elements (Left Panel)
 
+### 3D Geometric Overlays & 6 Orbital Elements
+
+![6 Classical Orbital Elements and 3D Geometric Overlays](./docs/screenshots/workbench-coe-dark.png)
+
 Hover over or drag **any slider** on the left panel to **spotlight its exact 3D geometric angle, plane, or vector** in the viewport. You can also click any numeric box to type an exact value and press **`Enter`** (or **`Esc`** to cancel).
 
 | Element | Symbol | What It Controls | What Lights Up in 3D |
@@ -96,6 +100,8 @@ When a node is selected, its 6 orthogonal **VNB (KSP)** handles appear in 3D spa
 
 ## 5. Live KaTeX Math Bridge, Deltas & 2D Ground Track
 
+![KSP-Style VNB Maneuver Planner and Natural Earth 110m 2D Ground Track](./docs/screenshots/workbench-dark-groundtrack.png)
+
 - **Comparison Deltas (Right Panel):** Whenever a maneuver node is planned or a ghost orbit is pinned/active, the right panel automatically computes live **$\Delta Pe$, $\Delta Ap$, $\Delta T$, $\Delta i$, $\Delta e$, and $\Delta\varepsilon$**.
 - **Live Math Tab & Interactive Reference Guide (Right Panel):** Click **Live Math** to inspect real-time KaTeX-rendered astrodynamics equations (Vis-Viva, Specific Energy, Kepler's 3rd Law, Angular Momentum, Polar Conic equation, and VNB flight-path angle notes) populated with live values from your orbit. **Click any readout card in Intuition & Data, any equation header, or any variable chip (`μ`, `r`, `a`, `p`, `e`, `ν`, `γ`)** to open a dedicated Equations & Variables Reference tab scrolled directly to that concept's plain-English explanation and intuition tip.
 - **Synchronized 2D Ground Track (`Ground Track` button or `G`):** Opens a collapsible `2:1` **Natural Earth 110m Equirectangular (Plate Carrée)** world map (with interior borders, spherical anti-meridian clipping, and matching 3D Earth texture) at the bottom showing your sub-satellite point, visibility horizon circle, past track, configurable future tracks (`1×`–`3×` orbits), and pinned ghost ground tracks—100% offline. For non-Earth bodies (Moon, Mars, Venus, Jupiter), renders a clean body-tinted lat/lon graticule. **Drag the horizontal divider bar** between the 3D view and Ground Track to resize their relative heights (or double-click it to reset).
@@ -134,6 +140,10 @@ TrajectoryStudio includes **11 progressive, hands-on lessons** (7 Core Beginner/
 
 ## 7. Advanced Mode: Presets, TLE / SGP4, $J_2$, Patched Conics & CR3BP Lagrange Points
 
+![Apollo 8 Lunar Free-Return and LOI-1 Capture](./docs/screenshots/apollo8-lunar-freereturn.png)
+
+![Earth-Moon CR3BP L2 3D Northern Halo Orbit in Co-Rotating Frame](./docs/screenshots/cr3bp-l2-halo.png)
+
 Click the **Basic / Advanced** toggle in the top bar to unlock **Advanced Mode** (revealing the **`Presets / TLE`** drawer):
 - **Idealized CR3BP, Lagrange Points ($L_1$–$L_5$) & Co-Rotating Frame:** Switch to **`CR3BP (L₁–L₅)`** (or load the **$L_2$ 3D Northern Halo**, **$L_4$ Trojan Tadpole**, or **$L_1$ Gateway Lyapunov** presets) to explore three-body dynamics in a circular coplanar Earth–Moon system where $L_1$–$L_5$ are strictly stationary and the **Jacobi Constant ($C_J$)** is conserved (`< 1e-6` over 100 days). Toggle between **Adaptive Dormand-Prince RK45** and **4th-Order Symplectic Yoshida** integration (both running off-thread in the Web Worker), and switch live between **Co-Rotating** and **Inertial** camera frames!
 - **Celestial Body Systems & Hierarchical Patched Conics:** Switch seamlessly between **Earth Only**, **Earth–Moon**, **CR3BP ($L_1$–$L_5$)**, and **Solar System (Ecliptic J2000)**!
@@ -160,6 +170,8 @@ Click the **Basic / Advanced** toggle in the top bar to unlock **Advanced Mode**
 ---
 
 ## 9. Classroom, Presentation & Print-Friendly Light Mode
+
+![Print-Friendly High-Contrast Light Diagram Mode with Live KaTeX Math](./docs/screenshots/workbench-light-math.png)
 
 - **Light Diagram Mode (`Light` / `Dark` button in Top Bar):** Switches between **Mission-Control Dark Space** and **High-Contrast Print-Friendly Light Diagram Mode** (clean off-white paper background, dark technical ink lines, crisp labels—ideal for lecture slides, projectors, and lab reports).
 - **Presentation Mode (`Present` button or `P`):** Hides the left and right panels for an uncluttered full-screen 3D demonstration view.

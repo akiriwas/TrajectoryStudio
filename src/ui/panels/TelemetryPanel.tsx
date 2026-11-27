@@ -282,7 +282,9 @@ export const TelemetryPanel: React.FC = () => {
             <div>
               <p className="font-semibold">Sub-Orbital / Impact Trajectory</p>
               <p className="text-[11px] opacity-90">
-                Periapsis ({peAltKm.toFixed(0)} km) lies below {body.name}’s surface.
+                {peAltKm <= 0
+                  ? `Periapsis (${peAltKm.toFixed(0)} km) lies below ${body.name}’s surface.`
+                  : `A future trajectory segment intersects ${body.name}’s surface (entry / impact).`}
               </p>
             </div>
           </div>

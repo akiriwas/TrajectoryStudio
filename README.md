@@ -6,6 +6,24 @@ An interactive, 100% client-side **3D orbital mechanics and trajectory visualiza
 
 See **[USER_GUIDE.md](./USER_GUIDE.md)** for step-by-step usage instructions, keyboard shortcuts, and hands-on experiments.
 
+![TrajectoryStudio — Interactive 3D Orbital Mechanics Workbench (6 Classical Orbital Elements & 3D Geometric Overlays)](./docs/screenshots/workbench-coe-dark.png)
+
+---
+
+## Screenshots
+
+| KSP-Style VNB Maneuver Planner & Natural Earth 110m Ground Track | Print-Friendly Light Diagram Mode & Live KaTeX Math |
+| :---: | :---: |
+| ![3D VNB Maneuver Gizmo and Natural Earth 110m Ground Track](./docs/screenshots/workbench-dark-groundtrack.png) | ![Light Diagram Mode with Live KaTeX Math Bridge](./docs/screenshots/workbench-light-math.png) |
+
+| Apollo 8 — Lunar Free-Return & LOI-1 Capture (`111 km` Perilune) | Solar System Ecliptic J2000 — Earth → Mars Encounter |
+| :---: | :---: |
+| ![Apollo 8 Lunar Free-Return and LOI-1 Capture](./docs/screenshots/apollo8-lunar-freereturn.png) | ![Solar System Earth to Mars Interplanetary Encounter](./docs/screenshots/solar-mars-encounter.png) |
+
+| Earth–Moon CR3BP — $L_2$ 3D Northern Halo (Co-Rotating Frame) | Earth–Moon $L_1$–$L_5$ Lagrange Points & $L_4$ Yoshida Tadpole |
+| :---: | :---: |
+| ![Earth-Moon CR3BP L2 3D Northern Halo Orbit](./docs/screenshots/cr3bp-l2-halo.png) | ![Earth-Moon L1-L5 Lagrange Points and L4 Tadpole](./docs/screenshots/cr3bp-l4-lagrange.png) |
+
 ---
 
 ## Key Features
