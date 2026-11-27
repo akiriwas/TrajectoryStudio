@@ -1,6 +1,10 @@
-import type { BodyId, StateVector, TrajectorySegment } from '../physics/types';
+import type { BodyId, BodySystemId, StateVector, TrajectorySegment } from '../physics/types';
 import type { StructuredAppError } from '../state/types';
-import type { NumericalWorkerRequest, NumericalWorkerResponse } from './protocol';
+import type {
+  NumericalWorkerRequest,
+  NumericalWorkerResponse,
+  WorkerNumericalModelId,
+} from './protocol';
 
 export interface NumericalJobCallbacks {
   onSuccess: (segment: TrajectorySegment, elapsedMs: number) => void;
@@ -10,6 +14,7 @@ export interface NumericalJobCallbacks {
 /**
  * Main-thread bridge to the ES Module Numerical Web Worker with stale-job cancellation
  * and automatic crash recovery (ADR-11, FR-17).
+ * Handles J2 RK45, CR3BP/N-Body RK45, and 4th-Order Yoshida Symplectic jobs.
  */
 export class NumericalWorkerClient {
   private worker: Worker | null = null;
@@ -48,8 +53,10 @@ export class NumericalWorkerClient {
     return this.worker;
   }
 
-  runJ2Job(
+  runNumericalJob(
     params: {
+      modelId: WorkerNumericalModelId;
+      bodySystemId: BodySystemId;
       bodyId: BodyId;
       initialState: StateVector;
       durationSec: number;
@@ -67,12 +74,13 @@ export class NumericalWorkerClient {
 
     const req: NumericalWorkerRequest = {
       jobId,
-      modelId: 'j2_rk45',
+      modelId: params.modelId,
+      bodySystemId: params.bodySystemId,
       bodyId: params.bodyId,
       initialState: params.initialState,
       durationSec: params.durationSec,
       maxSteps: params.maxSteps ?? 50_000,
-      maxSamples: params.maxSamples ?? 1400,
+      maxSamples: params.maxSamples ?? 1600,
     };
     worker.postMessage(req);
     return jobId;

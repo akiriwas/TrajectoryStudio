@@ -15,6 +15,7 @@ import type {
 import type { ErrorClass } from '../physics/validation/sanitize';
 import type { EvaluatedManeuverNode } from '../physics/maneuvers/ledger';
 import type { FlybyAnalytics } from '../physics/propagators/patchedConics';
+import type { Cr3bpDiagnostics } from '../physics/propagators/cr3bpNbody';
 
 export type LockKey =
   | 'coe.a'
@@ -57,6 +58,7 @@ export interface OverlayVisibilityConfig {
   readonly vectorsHE: boolean;
   readonly labels: boolean;
   readonly soiSpheres: boolean;
+  readonly lagrangePoints: boolean;
 }
 
 export interface StructuredAppError {
@@ -143,6 +145,7 @@ export interface DerivedSimulationView {
     readonly raanDotDegPerDay: number;
     readonly argpDotDegPerDay: number;
   } | null;
+  readonly cr3bpDiagnostics: Cr3bpDiagnostics | null;
 }
 
 export type QuickNodeMarker = 'now' | 'periapsis' | 'apoapsis' | 'asc_node' | 'desc_node';

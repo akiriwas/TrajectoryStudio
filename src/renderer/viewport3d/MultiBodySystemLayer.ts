@@ -10,6 +10,8 @@ import {
   isEclipticSystem,
   sampleBodyOrbitInParent,
 } from '../../physics/ephemeris/analytical';
+import { computeLagrangePoints, CR3BP_EARTH_MOON } from '../../physics/frames/corotating';
+import { rotateZ } from '../../physics/math/vec3';
 import {
   localBodyPosToScene,
   physicsToScene,
@@ -175,7 +177,11 @@ export class MultiBodySystemLayer {
     // 2. Render every non-focus celestial body + SOI spheres (including SOI sphere around focused child body!)
     for (const id of bodies) {
       const body = getBody(id);
-      const posRoot = getBodyStateInSystemRoot(id, ctx.simTimeSec, systemId).r;
+      const posRootRaw = getBodyStateInSystemRoot(id, ctx.simTimeSec, systemId).r;
+      const posRoot =
+        systemId === 'earth_moon_cr3bp' && ctx.cameraFrame === 'corotating'
+          ? rotateZ(posRootRaw, -CR3BP_EARTH_MOON.omegaSyn * ctx.simTimeSec)
+          : posRootRaw;
       const posScene = physicsToScene(posRoot, ctx);
 
       if (id !== ctx.focusBodyId) {
@@ -186,8 +192,8 @@ export class MultiBodySystemLayer {
             ? id === 'jupiter'
               ? 3.2
               : 1.85
-            : systemId === 'earth_moon' && id === 'moon'
-              ? Math.max(physicalRadiusUnits, 0.55)
+            : (systemId === 'earth_moon' || systemId === 'earth_moon_cr3bp') && id === 'moon'
+              ? Math.max(physicalRadiusUnits, 0.72)
               : Math.max(physicalRadiusUnits, 0.35);
         const displayRadius = Math.max(physicalRadiusUnits, minVisualRadius);
 
@@ -332,6 +338,85 @@ export class MultiBodySystemLayer {
           )
         );
         this.dynamicGroup.add(ghostCenter);
+      }
+    }
+
+    // 4. Render Analytical Lagrange Points L1–L5 & Earth–Moon Synodic Axis in CR3BP mode (M4c)
+    if (systemId === 'earth_moon_cr3bp' && overlays.lagrangePoints) {
+      const sys = CR3BP_EARTH_MOON;
+      const lPoints = computeLagrangePoints(sys);
+      const xEarthBary = -sys.muStar * sys.distanceMeters;
+      const theta = ctx.cameraFrame === 'corotating' ? 0 : sys.omegaSyn * ctx.simTimeSec;
+      const lpScale = Math.max(0.55, Math.min(2.6, camera.position.length() * 0.015));
+
+      // Subtle Earth-Moon synodic axis line (through L3 - Earth - L1 - Moon - L2)
+      const l3 = lPoints.find((p) => p.id === 'L3')!;
+      const l2 = lPoints.find((p) => p.id === 'L2')!;
+      const toEarthCenteredScene = (posBaryRot: readonly [number, number, number]) => {
+        const relEarthRot: [number, number, number] = [
+          posBaryRot[0] - xEarthBary,
+          posBaryRot[1],
+          posBaryRot[2],
+        ];
+        const oriented = theta === 0 ? relEarthRot : rotateZ(relEarthRot, theta);
+        return physicsToScene(oriented, ctx);
+      };
+
+      const synLineGeom = new THREE.BufferGeometry().setFromPoints([
+        toEarthCenteredScene(l3.posRotMeters),
+        toEarthCenteredScene(l2.posRotMeters),
+      ]);
+      const synLineMat = new THREE.LineDashedMaterial({
+        color: isDark ? 0x64748b : 0x94a3b8,
+        dashSize: 1.5,
+        gapSize: 1.0,
+        transparent: true,
+        opacity: 0.45,
+      });
+      const synLine = new THREE.Line(synLineGeom, synLineMat);
+      synLine.computeLineDistances();
+      this.dynamicGroup.add(synLine);
+
+      // Equilateral triangle guides for L4 and L5
+      const earthScene = toEarthCenteredScene([xEarthBary, 0, 0]);
+      const moonScene = toEarthCenteredScene([(1 - sys.muStar) * sys.distanceMeters, 0, 0]);
+      for (const lp of lPoints) {
+        const lpScene = toEarthCenteredScene(lp.posRotMeters);
+        const isStable = lp.stability === 'stable';
+        const colorHex = isStable ? 0x10b981 : 0xf59e0b;
+        const textHex = isStable ? '#34d399' : '#fbbf24';
+
+        const mesh = new THREE.Mesh(
+          this.sharedNodeGeom,
+          new THREE.MeshBasicMaterial({ color: colorHex })
+        );
+        mesh.position.copy(lpScene);
+        mesh.scale.setScalar(lpScale);
+        this.dynamicGroup.add(mesh);
+
+        if (isStable) {
+          const triGeom = new THREE.BufferGeometry().setFromPoints([
+            earthScene,
+            lpScene,
+            moonScene,
+          ]);
+          const triMat = new THREE.LineDashedMaterial({
+            color: 0x10b981,
+            dashSize: 1.2,
+            gapSize: 1.0,
+            transparent: true,
+            opacity: 0.25,
+          });
+          const triLine = new THREE.Line(triGeom, triMat);
+          triLine.computeLineDistances();
+          this.dynamicGroup.add(triLine);
+        }
+
+        if (overlays.labels) {
+          const tag = createTag(lp.label, textHex, labelBg, labelBorder);
+          tag.position.copy(lpScene).add(new THREE.Vector3(0, lpScale * 1.9, 0));
+          this.dynamicGroup.add(tag);
+        }
       }
     }
   }

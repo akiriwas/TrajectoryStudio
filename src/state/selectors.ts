@@ -18,6 +18,10 @@ import {
   propagatePatchedConicsState,
   type PatchedConicsEvaluation,
 } from '../physics/propagators/patchedConics';
+import {
+  computeCr3bpDiagnostics,
+  sampleCr3bpNBodyTrajectory,
+} from '../physics/propagators/cr3bpNbody';
 import { isTleStale, parseTleText } from '../physics/validation/tleParser';
 import { norm } from '../physics/math/vec3';
 
@@ -73,6 +77,27 @@ export function computeCurrentState(
       doc.bodySystemId,
       chain
     ).state;
+  }
+
+  if (doc.physicsModelId === 'nbody_rk45' || doc.physicsModelId === 'nbody_yoshida') {
+    if (numericalCache && numericalCache.bodyId === doc.primaryBodyId) {
+      const interp = interpolateTrajectorySegment(numericalCache, simTimeSec);
+      if (interp) return interp;
+    }
+    const dt = simTimeSec - doc.initialState.epochSec;
+    if (Math.abs(dt) <= 1e-6) return doc.initialState;
+    if (Math.abs(dt) <= 45 * 86_400) {
+      const quickSeg = sampleCr3bpNBodyTrajectory(
+        doc.initialState,
+        doc.bodySystemId,
+        doc.physicsModelId,
+        dt,
+        { maxSteps: 6_000, maxSamples: 64 }
+      );
+      const interp = interpolateTrajectorySegment(quickSeg, simTimeSec);
+      if (interp) return interp;
+    }
+    return doc.initialState;
   }
 
   if (doc.physicsModelId === 'j2_rk45') {
@@ -146,6 +171,7 @@ export function computeDerivedView(
       hasFutureImpact: elements.periapsisRadius <= body.radius,
       isTleStale: stale,
       j2Rates: null,
+      cr3bpDiagnostics: null,
     };
   }
 
@@ -185,10 +211,56 @@ export function computeDerivedView(
       hasFutureImpact,
       isTleStale: false,
       j2Rates: null,
+      cr3bpDiagnostics: null,
     };
   }
 
-  // 3. Numerical J2 RK45 Mode (Worker-cached multi-orbit trajectory)
+  // 3. Numerical CR3BP / General N-Body Mode (RK45 & 4th-Order Yoshida Symplectic — M4c)
+  if (doc.physicsModelId === 'nbody_rk45' || doc.physicsModelId === 'nbody_yoshida') {
+    const currentState = computeCurrentState(doc, simTimeSec, numericalCache);
+    const activeBody = getBody(currentState.bodyId);
+    const elements = stateVectorToElements(currentState, activeBody.mu, doc.editorNominalAngles);
+
+    const seg =
+      numericalCache ??
+      sampleCr3bpNBodyTrajectory(
+        doc.initialState,
+        doc.bodySystemId,
+        doc.physicsModelId,
+        doc.bodySystemId === 'earth_moon_cr3bp' ? 18 * 86_400 : 10 * 86_400,
+        { maxSteps: 8_000, maxSamples: 400 }
+      );
+
+    const cr3bpDiagnostics =
+      doc.bodySystemId === 'earth_moon_cr3bp'
+        ? computeCr3bpDiagnostics(currentState, seg)
+        : null;
+
+    return {
+      currentState,
+      activeBodyId: currentState.bodyId,
+      elements,
+      activeSegmentIndex: 0,
+      activeSegment: seg,
+      segments: [seg],
+      evaluatedNodes: [],
+      totalDvMps: 0,
+      soiEvents: [],
+      flybys: [],
+      baselineGhostSegment,
+      pinnedGhostSegments,
+      targetGhostSegment: null,
+      targetCurrentState: null,
+      closestApproach: null,
+      isImpactedNow: norm(currentState.r) <= activeBody.radius,
+      hasFutureImpact: seg.truncatedReason === 'impact',
+      isTleStale: false,
+      j2Rates: null,
+      cr3bpDiagnostics,
+    };
+  }
+
+  // 4. Numerical J2 RK45 Mode (Worker-cached multi-orbit trajectory)
   if (doc.physicsModelId === 'j2_rk45') {
     const currentState = computeCurrentState(doc, simTimeSec, numericalCache);
     const elements = stateVectorToElements(currentState, body.mu, doc.editorNominalAngles);
@@ -225,6 +297,7 @@ export function computeDerivedView(
       j2Rates: rates
         ? { raanDotDegPerDay: rates.raanDotDegPerDay, argpDotDegPerDay: rates.argpDotDegPerDay }
         : null,
+      cr3bpDiagnostics: null,
     };
   }
 
@@ -303,5 +376,6 @@ export function computeDerivedView(
     hasFutureImpact,
     isTleStale: false,
     j2Rates: null,
+    cr3bpDiagnostics: null,
   };
 }

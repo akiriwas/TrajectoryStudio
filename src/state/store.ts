@@ -7,6 +7,7 @@ import {
 import { editSingleOrbitalElement, elementsToStateVector } from '../physics/kepler/coe';
 import { evaluateManeuverChain, propagateWithLedger } from '../physics/maneuvers/ledger';
 import { propagatePatchedConicsState } from '../physics/propagators/patchedConics';
+import { createCr3bpL2HaloState } from '../physics/propagators/cr3bpNbody';
 import { buildTargetedFlybyInitialState } from '../physics/ephemeris/encounters';
 import { getSystemBodies, getSystemRootBody } from '../physics/ephemeris/analytical';
 import { parseTleText } from '../physics/validation/tleParser';
@@ -43,6 +44,7 @@ export const DEFAULT_OVERLAYS: OverlayVisibilityConfig = {
   vectorsHE: false,
   labels: true,
   soiSpheres: true,
+  lagrangePoints: true,
 };
 
 export const MINIMAL_OVERLAYS: OverlayVisibilityConfig = {
@@ -56,6 +58,7 @@ export const MINIMAL_OVERLAYS: OverlayVisibilityConfig = {
   vectorsHE: false,
   labels: true,
   soiSpheres: true,
+  lagrangePoints: true,
 };
 
 export function createDefaultDocument(): SimulationDocument {
@@ -139,6 +142,7 @@ export interface TrajectoryStoreState {
   toggleTheme: () => void;
   togglePresentationMode: () => void;
   setCameraPreset: (preset: CameraPresetId) => void;
+  setCameraFrame: (frame: 'inertial' | 'corotating') => void;
   setFocusBody: (bodyId: BodyId) => void;
   setOverlay: <K extends keyof OverlayVisibilityConfig>(key: K, value: OverlayVisibilityConfig[K]) => void;
   applyOverlayPreset: (preset: 'full' | 'minimal') => void;
@@ -798,6 +802,13 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                 nextInstructions =
                   'Earth–Moon hierarchical Patched Conics! Moon’s orbit, AN/DN nodes, and translucent SOI sphere are rendered. Switch Focus to Moon for a zero-jitter close-up of the hyperbolic encounter.';
                 nextWarp = 20_000;
+              } else if (nextSystem === 'earth_moon_cr3bp') {
+                nextModel = 'nbody_rk45';
+                nextState = createCr3bpL2HaloState(0);
+                nextTitle = 'Earth–Moon CR3BP · L₂ 3D Halo Orbit';
+                nextInstructions =
+                  'Idealized Circular Coplanar Earth–Moon CR3BP! Lagrange points L₁–L₅ are strictly stationary in the Co-Rotating frame and Jacobi constant C_J is conserved (<1e-6). Toggle Inertial ↔ Co-Rotating at top-left to compare both perspectives!';
+                nextWarp = 50_000;
               } else if (nextSystem === 'solar_system') {
                 nextModel = 'patched_conics';
                 nextState = buildTargetedFlybyInitialState({
@@ -843,6 +854,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                   timeWarp: nextWarp,
                   selectedNodeId: null,
                   focusBodyId: nextRoot,
+                  cameraFrame: nextSystem === 'earth_moon_cr3bp' ? 'corotating' : 'inertial',
                   cameraPreset: 'free',
                   cameraPresetNonce: s.viewport.cameraPresetNonce + 1,
                 },
@@ -870,18 +882,23 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
               }
               // Phase 1.5 §3.1: Preserve instantaneous osculating (r, v) at simTimeSec as new initialState
               const snap = computeCurrentState(doc, viewport.simTimeSec, viewport.numericalSegmentCache);
+              const isNbody = command.modelId === 'nbody_rk45' || command.modelId === 'nbody_yoshida';
               const nextSystem =
                 command.modelId === 'patched_conics' && doc.bodySystemId === 'earth_only'
                   ? 'earth_moon'
-                  : command.modelId !== 'patched_conics' && doc.bodySystemId === 'solar_system'
-                    ? 'earth_only'
-                    : doc.bodySystemId;
+                  : isNbody && doc.bodySystemId === 'earth_only'
+                    ? 'earth_moon_cr3bp'
+                    : !isNbody && command.modelId !== 'patched_conics' && doc.bodySystemId === 'solar_system'
+                      ? 'earth_only'
+                      : doc.bodySystemId;
               const systemChanged = nextSystem !== doc.bodySystemId;
               const nextPrimary = systemChanged ? getSystemRootBody(nextSystem) : snap.bodyId;
               const nextState =
-                systemChanged && !getSystemBodies(nextSystem).includes(snap.bodyId)
-                  ? createDefaultDocument().initialState
-                  : snap;
+                systemChanged && nextSystem === 'earth_moon_cr3bp'
+                  ? createCr3bpL2HaloState(0)
+                  : systemChanged && !getSystemBodies(nextSystem).includes(snap.bodyId)
+                    ? createDefaultDocument().initialState
+                    : snap;
 
               applyDocumentMutation({
                 ...doc,
@@ -898,7 +915,9 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                 set((s) => ({
                   viewport: {
                     ...s.viewport,
+                    simTimeSec: nextState.epochSec,
                     focusBodyId: nextPrimary,
+                    cameraFrame: nextSystem === 'earth_moon_cr3bp' ? 'corotating' : 'inertial',
                     cameraPresetNonce: s.viewport.cameraPresetNonce + 1,
                   },
                 }));
@@ -1022,6 +1041,8 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
               const loaded = enforceLedgerInvariant(command.doc);
               set((s) => {
                 const systemChanged = s.doc.bodySystemId !== loaded.bodySystemId;
+                const focusChanged = s.viewport.focusBodyId !== loaded.primaryBodyId;
+                const shouldReframe = systemChanged || focusChanged;
                 return {
                   doc: loaded,
                   baselineScenarioDoc: loaded,
@@ -1038,8 +1059,10 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                     selectedNodeId: null,
                     editingBaselineGhost: null,
                     focusBodyId: loaded.primaryBodyId,
-                    cameraPreset: systemChanged ? 'free' : s.viewport.cameraPreset,
-                    cameraPresetNonce: systemChanged
+                    cameraFrame:
+                      loaded.bodySystemId === 'earth_moon_cr3bp' ? 'corotating' : 'inertial',
+                    cameraPreset: shouldReframe ? 'free' : s.viewport.cameraPreset,
+                    cameraPresetNonce: shouldReframe
                       ? s.viewport.cameraPresetNonce + 1
                       : s.viewport.cameraPresetNonce,
                     nuClampedNotice: false,
@@ -1218,6 +1241,15 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
             ...s.viewport,
             cameraPreset: preset,
             cameraPresetNonce: s.viewport.cameraPresetNonce + 1,
+          },
+        }));
+      },
+
+      setCameraFrame(frame) {
+        set((s) => ({
+          viewport: {
+            ...s.viewport,
+            cameraFrame: frame,
           },
         }));
       },

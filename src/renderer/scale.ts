@@ -7,7 +7,8 @@ import {
   isEclipticSystem,
 } from '../physics/ephemeris/analytical';
 import { equatorialToEcliptic } from '../physics/frames/transforms';
-import { add } from '../physics/math/vec3';
+import { CR3BP_EARTH_MOON } from '../physics/frames/corotating';
+import { add, rotateZ } from '../physics/math/vec3';
 
 export interface SceneScaleContext {
   readonly metersPerUnit: number;
@@ -15,6 +16,7 @@ export interface SceneScaleContext {
   readonly systemId: BodySystemId;
   readonly focusBodyId: BodyId;
   readonly simTimeSec: number;
+  readonly cameraFrame: 'inertial' | 'corotating';
 }
 
 /** Scale for Heliocentric Solar System overview: 1 scene unit = 2e9 m (1 AU ≈ 74.8 units, Jupiter ≈ 389 units). */
@@ -34,6 +36,7 @@ export function createScaleContext(
     systemId: 'earth_only',
     focusBodyId: bodyId,
     simTimeSec: 0,
+    cameraFrame: 'inertial',
   };
 }
 
@@ -42,11 +45,13 @@ export function createScaleContext(
  * - Focusing on Sun in Solar System uses 2e9 m/unit with origin at Sun.
  * - Focusing on any planet or Moon shifts the floating origin directly to that body's exact
  *   Float64 position at simTimeSec and scales to 1 unit = focusBody.radius -> zero Float32 jitter!
+ * - In Co-Rotating CR3BP mode, coordinates rotate by -omega_syn * t so Earth, Moon, and L1–L5 stay stationary!
  */
 export function createSystemScaleContext(
   systemId: BodySystemId,
   focusBodyId: BodyId,
-  simTimeSec: number
+  simTimeSec: number,
+  cameraFrame: 'inertial' | 'corotating' = 'inertial'
 ): SceneScaleContext {
   if (systemId === 'earth_only') {
     return {
@@ -55,6 +60,7 @@ export function createSystemScaleContext(
       systemId,
       focusBodyId,
       simTimeSec,
+      cameraFrame: 'inertial',
     };
   }
 
@@ -65,6 +71,21 @@ export function createSystemScaleContext(
       systemId,
       focusBodyId,
       simTimeSec,
+      cameraFrame: 'inertial',
+    };
+  }
+
+  // Co-Rotating Earth-Moon CR3BP frame: Earth stays at [0,0,0] (when focus='earth') and Moon stays fixed at +X = D!
+  if (systemId === 'earth_moon_cr3bp' && cameraFrame === 'corotating') {
+    const focusPosRot: Vec3 =
+      focusBodyId === 'moon' ? [CR3BP_EARTH_MOON.distanceMeters, 0, 0] : [0, 0, 0];
+    return {
+      metersPerUnit: getBody(focusBodyId).radius,
+      originMeters: focusPosRot,
+      systemId,
+      focusBodyId,
+      simTimeSec,
+      cameraFrame: 'corotating',
     };
   }
 
@@ -75,6 +96,7 @@ export function createSystemScaleContext(
     systemId,
     focusBodyId,
     simTimeSec,
+    cameraFrame: 'inertial',
   };
 }
 
@@ -112,6 +134,16 @@ export function localBodyPosToScene(
 ): THREE.Vector3 {
   if (ctx.systemId === 'earth_only') {
     return physicsToScene(localPos, ctx, target);
+  }
+
+  // Co-Rotating Earth-Moon CR3BP: rotate Earth-centered position by -omega_syn * sampleEpochSec!
+  // Because Earth-centered r_Moon(t) = (D cos(wt), D sin(wt), 0), rotating by -wt pins Earth at (0,0,0)
+  // and Moon at (+D, 0, 0), making L1–L5 stationary and revealing Halo/Lyapunov/Tadpole loops cleanly!
+  if (ctx.systemId === 'earth_moon_cr3bp' && ctx.cameraFrame === 'corotating') {
+    const bodyRoot = getBodyStateInSystemRoot(bodyId, sampleEpochSec, ctx.systemId).r;
+    const rEarthCentered = add(bodyRoot, localPos);
+    const rRotEarthCentered = rotateZ(rEarthCentered, -CR3BP_EARTH_MOON.omegaSyn * sampleEpochSec);
+    return physicsToScene(rRotEarthCentered, ctx, target);
   }
 
   const root = getSystemRootBody(ctx.systemId);

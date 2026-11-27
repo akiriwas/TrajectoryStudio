@@ -109,7 +109,9 @@ export const TelemetryPanel: React.FC = () => {
   const hovered = useTrajectoryStore((s) => s.viewport.hoveredElement);
   const active = useTrajectoryStore((s) => s.viewport.activeElement);
   const activeBurnAxis = useTrajectoryStore((s) => s.viewport.activeBurnAxis);
+  const cameraFrame = useTrajectoryStore((s) => s.viewport.cameraFrame);
   const setFocusBody = useTrajectoryStore((s) => s.setFocusBody);
+  const setCameraFrame = useTrajectoryStore((s) => s.setCameraFrame);
   const setSimTime = useTrajectoryStore((s) => s.setSimTime);
 
   const view = useMemo(
@@ -421,6 +423,72 @@ export const TelemetryPanel: React.FC = () => {
                 })}
               </div>
             )}
+          </section>
+        )}
+
+        {/* CR3BP & Jacobi Constant Readout (M4c Advanced Mode) */}
+        {view.cr3bpDiagnostics && (
+          <section
+            data-testid="cr3bp-jacobi-card"
+            className="space-y-2 rounded-lg border p-2.5 text-xs"
+            style={{
+              borderColor: 'var(--accent-prograde)',
+              background: 'color-mix(in srgb, var(--accent-prograde) 10%, var(--surface-elevated))',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-bold uppercase tracking-wider"
+                style={{ color: 'var(--accent-prograde)' }}
+              >
+                CR3BP · Jacobi Invariant
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setCameraFrame(cameraFrame === 'corotating' ? 'inertial' : 'corotating')
+                }
+                className="rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+                style={{
+                  borderColor: 'var(--accent-prograde)',
+                  background: 'var(--bg-canvas)',
+                  color: 'var(--accent-prograde)',
+                }}
+              >
+                {cameraFrame === 'corotating' ? 'Co-Rotating' : 'Inertial'}
+              </button>
+            </div>
+            <dl className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+              <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Jacobi Constant (C_J)
+                </dt>
+                <dd
+                  data-testid="jacobi-value"
+                  className="tabular-nums font-semibold"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {view.cr3bpDiagnostics.jacobiDimless.toFixed(6)}
+                </dd>
+              </div>
+              <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Max Drift |ΔC_J / C_J|
+                </dt>
+                <dd className="tabular-nums font-semibold" style={{ color: 'var(--accent-prograde)' }}>
+                  {view.cr3bpDiagnostics.jacobiDriftRel.toExponential(1)}
+                </dd>
+              </div>
+              <div className="col-span-2 flex items-center justify-between rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Nearest Lagrange Point
+                </span>
+                <span className="font-semibold" style={{ color: 'var(--accent-warning)' }}>
+                  {view.cr3bpDiagnostics.nearestLagrangeId} ·{' '}
+                  {Math.round(view.cr3bpDiagnostics.nearestLagrangeDistKm).toLocaleString()} km
+                </span>
+              </div>
+            </dl>
           </section>
         )}
 

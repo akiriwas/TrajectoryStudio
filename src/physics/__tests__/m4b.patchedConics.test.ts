@@ -5,6 +5,7 @@ import {
   propagatePatchedConicsState,
 } from '../propagators/patchedConics';
 import {
+  buildApollo8FreeReturnMission,
   buildTargetedFlybyInitialState,
   parentInertialDifference,
 } from '../ephemeris/encounters';
@@ -211,5 +212,44 @@ describe('Milestone 4b: Hierarchical Patched Conics & Multi-Body V&V Benchmarks'
     expect(moonOrbit!.descendingNode).not.toBeNull();
     expect(Math.abs(moonOrbit!.ascendingNode![2])).toBeLessThan(1e-3);
     expect(Math.abs(moonOrbit!.descendingNode![2])).toBeLessThan(1e-3);
+  });
+
+  it('Apollo 8 preset achieves 111 km far-side lunar perilune Free-Return AND captures into 111 km circular Lunar Orbit with LOI-1 burn', () => {
+    const mission = buildApollo8FreeReturnMission();
+
+    // 1. Unburned contingency: Free-Return loops around Moon at 111 km alt and returns to Earth!
+    const freeReturn = evaluatePatchedConicsChain(mission.initialState, [], 'earth_moon', {
+      horizonSec: 9 * 86_400,
+    });
+    expect(freeReturn.segments.length).toBeGreaterThanOrEqual(3);
+    expect(freeReturn.segments[0]!.bodyId).toBe('earth');
+    expect(freeReturn.segments[1]!.bodyId).toBe('moon');
+    expect(freeReturn.segments[2]!.bodyId).toBe('earth');
+    expect(freeReturn.flybys.length).toBeGreaterThanOrEqual(1);
+    expect(freeReturn.flybys[0]!.periapsisAltKm).toBeCloseTo(111, 0);
+    // Free-return perigee comes right back to Earth's vicinity (< 5,000 km alt!)
+    const returnPeAltKm =
+      (freeReturn.segments[2]!.elements.periapsisRadius - CELESTIAL_BODIES.earth.radius) / 1000;
+    expect(returnPeAltKm).toBeLessThan(5_000);
+
+    // 2. Firing LOI-1 Retrograde burn at perilune captures into circular 111 km Lunar Orbit!
+    const captured = evaluatePatchedConicsChain(
+      mission.initialState,
+      [
+        {
+          id: 'loi-1',
+          burnEpochSec: mission.periluneEpochSec,
+          dvVnb: [mission.loiRetrogradeDvMps, 0, 0],
+          label: 'LOI-1',
+        },
+      ],
+      'earth_moon',
+      { horizonSec: 9 * 86_400 }
+    );
+    const lloSeg = captured.segments[captured.segments.length - 1]!;
+    expect(lloSeg.bodyId).toBe('moon');
+    expect(lloSeg.elements.eccentricity).toBeLessThan(0.02);
+    const lloAltKm = (lloSeg.elements.periapsisRadius - CELESTIAL_BODIES.moon.radius) / 1000;
+    expect(lloAltKm).toBeCloseTo(111, 0);
   });
 });

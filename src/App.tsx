@@ -30,6 +30,7 @@ export const App: React.FC = () => {
   const groundTrackHeightPx = useTrajectoryStore((s) => s.viewport.groundTrackHeightPx);
   const isWorkerPropagating = useTrajectoryStore((s) => s.viewport.isWorkerPropagating);
   const physicsModelId = useTrajectoryStore((s) => s.doc.physicsModelId);
+  const bodySystemId = useTrajectoryStore((s) => s.doc.bodySystemId);
   const primaryBodyId = useTrajectoryStore((s) => s.doc.primaryBodyId);
   const initialState = useTrajectoryStore((s) => s.doc.initialState);
   const setGroundTrackHeightPx = useTrajectoryStore((s) => s.setGroundTrackHeightPx);
@@ -39,30 +40,44 @@ export const App: React.FC = () => {
   const errors = useTrajectoryStore((s) => s.viewport.errors);
   const dismissError = useTrajectoryStore((s) => s.dismissError);
 
-  // Web Worker asynchronous propagation lane for J2 RK45 (ADR-11, R-05)
+  // Web Worker asynchronous propagation lane for J2 RK45 & CR3BP/N-Body RK45/Yoshida (ADR-11, R-05)
   useEffect(() => {
-    if (physicsModelId !== 'j2_rk45') {
+    const isNumerical =
+      physicsModelId === 'j2_rk45' ||
+      physicsModelId === 'nbody_rk45' ||
+      physicsModelId === 'nbody_yoshida';
+    if (!isNumerical) {
       setNumericalCache(null, null);
       setWorkerPropagating(false);
       return;
     }
 
-    const cacheKey = `${primaryBodyId}:${initialState.epochSec}:${initialState.r.join(',')}:${initialState.v.join(',')}`;
+    const cacheKey = `${physicsModelId}:${bodySystemId}:${primaryBodyId}:${initialState.epochSec}:${initialState.r.join(',')}:${initialState.v.join(',')}`;
     const timer = setTimeout(() => {
       setWorkerPropagating(true);
-      const body = getBody(primaryBodyId);
-      const coe = stateVectorToElements(initialState, body.mu);
-      const period = coe.periodSec ?? 5600;
-      // Propagate 15 orbits (capped at 7 days) so J2 precession is clearly visible at high time warp
-      const durationSec = Math.min(7 * 86_400, Math.max(6 * 3600, period * 15));
+      let durationSec: number;
+      if (physicsModelId === 'j2_rk45') {
+        const body = getBody(primaryBodyId);
+        const coe = stateVectorToElements(initialState, body.mu);
+        const period = coe.periodSec ?? 5600;
+        durationSec = Math.min(7 * 86_400, Math.max(6 * 3600, period * 15));
+      } else if (bodySystemId === 'earth_moon_cr3bp') {
+        durationSec = 36 * 86_400; // ~2.5 Halo/Lyapunov loops or full L4 tadpole arc
+      } else if (bodySystemId === 'solar_system') {
+        durationSec = 365 * 86_400;
+      } else {
+        durationSec = 16 * 86_400;
+      }
 
-      numericalWorkerClient.runJ2Job(
+      numericalWorkerClient.runNumericalJob(
         {
+          modelId: physicsModelId,
+          bodySystemId,
           bodyId: primaryBodyId,
           initialState,
           durationSec,
           maxSteps: 50_000,
-          maxSamples: 1400,
+          maxSamples: 1600,
         },
         {
           onSuccess: (segment) => {
@@ -80,6 +95,7 @@ export const App: React.FC = () => {
     return () => clearTimeout(timer);
   }, [
     physicsModelId,
+    bodySystemId,
     primaryBodyId,
     initialState,
     setNumericalCache,
@@ -191,7 +207,11 @@ export const App: React.FC = () => {
                   color: 'var(--accent-warning)',
                 }}
               >
-                Propagating J₂ RK45…
+                {physicsModelId === 'nbody_yoshida'
+                  ? 'Propagating Yoshida Symplectic…'
+                  : physicsModelId === 'nbody_rk45'
+                    ? 'Propagating CR3BP / N-Body RK45…'
+                    : 'Propagating J₂ RK45…'}
               </div>
             )}
 

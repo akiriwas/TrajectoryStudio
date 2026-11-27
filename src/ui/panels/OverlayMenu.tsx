@@ -23,6 +23,7 @@ const OVERLAY_ITEMS: { key: keyof OverlayVisibilityConfig; label: string }[] = [
   { key: 'vectorsRV', label: 'Position (r) & Velocity (v)' },
   { key: 'vectorsHE', label: 'Ang. Mom. (h) & Ecc. (e)' },
   { key: 'soiSpheres', label: 'SOI Spheres (Multi-Body)' },
+  { key: 'lagrangePoints', label: 'Lagrange Points (L₁–L₅)' },
   { key: 'labels', label: '3D Callout Labels' },
 ];
 
@@ -30,15 +31,18 @@ export const OverlayMenu: React.FC = () => {
   const [open, setOpen] = useState(false);
   const bodySystemId = useTrajectoryStore((s) => s.doc.bodySystemId);
   const cameraPreset = useTrajectoryStore((s) => s.viewport.cameraPreset);
+  const cameraFrame = useTrajectoryStore((s) => s.viewport.cameraFrame);
   const focusBodyId = useTrajectoryStore((s) => s.viewport.focusBodyId);
   const overlays = useTrajectoryStore((s) => s.viewport.overlays);
   const setCameraPreset = useTrajectoryStore((s) => s.setCameraPreset);
+  const setCameraFrame = useTrajectoryStore((s) => s.setCameraFrame);
   const setFocusBody = useTrajectoryStore((s) => s.setFocusBody);
   const setOverlay = useTrajectoryStore((s) => s.setOverlay);
   const applyOverlayPreset = useTrajectoryStore((s) => s.applyOverlayPreset);
 
   const systemBodies = getSystemBodies(bodySystemId);
   const isMultiBody = systemBodies.length > 1;
+  const isCr3bp = bodySystemId === 'earth_moon_cr3bp';
 
   return (
     <div className="pointer-events-auto absolute left-3 top-3 z-20 flex flex-wrap items-center gap-2">
@@ -100,6 +104,44 @@ export const OverlayMenu: React.FC = () => {
                 }}
               >
                 {CELESTIAL_BODIES[id].name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Inertial vs. Co-Rotating Frame Toggle (CR3BP Mode — M4c) */}
+      {isCr3bp && (
+        <div
+          data-testid="frame-toggle-bar"
+          className="flex items-center gap-1 rounded-lg border p-1 shadow-md backdrop-blur"
+          style={{
+            background: 'var(--surface-panel)',
+            borderColor: 'var(--accent-prograde)',
+          }}
+        >
+          {(
+            [
+              { id: 'corotating', label: 'Co-Rotating' },
+              { id: 'inertial', label: 'Inertial' },
+            ] as const
+          ).map((f) => {
+            const active = cameraFrame === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                data-testid={`frame-${f.id}`}
+                onClick={() => setCameraFrame(f.id)}
+                className="rounded px-2 py-1 text-[11px] font-semibold transition-colors"
+                style={{
+                  background: active
+                    ? 'color-mix(in srgb, var(--accent-prograde) 22%, transparent)'
+                    : 'transparent',
+                  color: active ? 'var(--accent-prograde)' : 'var(--text-secondary)',
+                }}
+              >
+                {f.label}
               </button>
             );
           })}
