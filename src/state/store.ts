@@ -100,6 +100,7 @@ export interface TrajectoryStoreState {
   doc: SimulationDocument;
   baselineScenarioDoc: SimulationDocument;
   viewport: RuntimeViewportState;
+  completedLessonIds: readonly string[];
   undoStack: readonly SimulationDocument[];
   redoStack: readonly SimulationDocument[];
   activeTransaction: ActiveTransaction | null;
@@ -122,6 +123,9 @@ export interface TrajectoryStoreState {
   selectNode: (id: string | null) => void;
   setHoveredElement: (el: CoeHighlightKey | null) => void;
   setActiveBurnAxis: (axis: BurnAxisKey | null) => void;
+  setActiveDrawer: (drawer: RuntimeViewportState['activeDrawer']) => void;
+  markLessonCompleted: (lessonId: string) => void;
+  pushExternalError: (err: StructuredAppError) => void;
   setTheme: (theme: 'dark' | 'light') => void;
   toggleTheme: () => void;
   togglePresentationMode: () => void;
@@ -211,6 +215,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
     return {
       doc: seedDoc,
       baselineScenarioDoc: seedDoc,
+      completedLessonIds: [],
       viewport: {
         simTimeSec: seedDoc.initialState.epochSec,
         isPlaying: false,
@@ -726,6 +731,41 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
               return true;
             }
 
+            case 'EXIT_LESSON': {
+              applyDocumentMutation({
+                ...doc,
+                meta: {
+                  ...doc.meta,
+                  locks: [],
+                  activeLessonId: undefined,
+                },
+              });
+              return true;
+            }
+
+            case 'UPDATE_SCENARIO_META': {
+              const nextTarget =
+                command.targetGhost === null
+                  ? undefined
+                  : command.targetGhost !== undefined
+                    ? command.targetGhost
+                    : doc.targetGhost;
+              applyDocumentMutation({
+                ...doc,
+                meta: {
+                  ...doc.meta,
+                  title: command.title !== undefined ? command.title.slice(0, 120) : doc.meta.title,
+                  instructions:
+                    command.instructions !== undefined
+                      ? command.instructions.slice(0, 2000)
+                      : doc.meta.instructions,
+                  locks: command.locks !== undefined ? [...command.locks] : doc.meta.locks,
+                },
+                targetGhost: nextTarget,
+              });
+              return true;
+            }
+
             case 'LOAD_DOCUMENT': {
               const loaded = enforceLedgerInvariant(command.doc);
               set((s) => ({
@@ -856,6 +896,22 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
             ? s
             : { viewport: { ...s.viewport, activeBurnAxis: axis } }
         );
+      },
+
+      setActiveDrawer(drawer) {
+        set((s) => ({ viewport: { ...s.viewport, activeDrawer: drawer } }));
+      },
+
+      markLessonCompleted(lessonId) {
+        set((s) =>
+          s.completedLessonIds.includes(lessonId)
+            ? s
+            : { completedLessonIds: [...s.completedLessonIds, lessonId] }
+        );
+      },
+
+      pushExternalError(err) {
+        pushError(err);
       },
 
       setTheme(theme) {

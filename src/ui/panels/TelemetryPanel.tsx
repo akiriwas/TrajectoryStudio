@@ -5,6 +5,7 @@ import { computeDerivedView } from '../../state/selectors';
 import { getBody, RAD_TO_DEG } from '../../physics/constants/bodies';
 import { computeOrbitDeltas } from '../../physics/maneuvers/analytics';
 import { MathFormula } from '../components/MathFormula';
+import { ActiveLessonCard } from './ActiveLessonCard';
 import type { BurnAxisKey, CoeHighlightKey } from '../../state/types';
 
 const ELEMENT_INTUITION: Record<CoeHighlightKey, { title: string; body: string }> = {
@@ -192,6 +193,9 @@ export const TelemetryPanel: React.FC = () => {
       </div>
 
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
+        {/* Active Guided Lesson or Educator Prompt Card */}
+        <ActiveLessonCard view={view} />
+
         {/* Contextual Plain-English Intuition Card (always visible at top) */}
         <section
           className="rounded-lg border p-3"

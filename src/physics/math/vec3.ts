@@ -81,8 +81,13 @@ export function isFiniteVec3(v: Vec3): boolean {
 
 export function wrapAngle2Pi(angleRad: number): number {
   const twoPi = 2 * Math.PI;
-  const wrapped = angleRad % twoPi;
-  return wrapped < 0 ? wrapped + twoPi : wrapped;
+  let wrapped = angleRad % twoPi;
+  if (wrapped < 0) wrapped += twoPi;
+  // Snap tiny floating-point jitter near 0 / 2*pi cleanly to 0 so angles never flicker between 0.0° and 360.0°
+  if (wrapped < 1e-11 || wrapped >= twoPi - 1e-11) {
+    return 0;
+  }
+  return wrapped;
 }
 
 export function wrapAnglePi(angleRad: number): number {

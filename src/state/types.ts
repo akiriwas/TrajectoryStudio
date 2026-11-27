@@ -145,6 +145,14 @@ export type SimulationCommand =
   | { type: 'CLEAR_GHOSTS' }
   | { type: 'REMOVE_GHOST'; id: string }
   | { type: 'RESET_SCENARIO' }
+  | { type: 'EXIT_LESSON' }
+  | {
+      type: 'UPDATE_SCENARIO_META';
+      title?: string;
+      instructions?: string;
+      locks?: readonly LockKey[];
+      targetGhost?: OrbitSnapshot | null;
+    }
   | { type: 'SET_MODE'; mode: 'basic' | 'advanced' }
   | { type: 'SET_LOCKS'; locks: readonly LockKey[] }
   | { type: 'LOAD_DOCUMENT'; doc: SimulationDocument; resetTime?: boolean };

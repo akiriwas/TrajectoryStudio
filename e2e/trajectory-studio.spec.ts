@@ -69,4 +69,62 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('M3: completes Lesson 1, authors a locked Educator Scenario, round-trips via #s= Share URL, and rejects malformed JSON', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.goto('/');
+
+    // 1. Open Lessons drawer & start Lesson 1 (Shape & Size)
+    await page.getByTestId('btn-lessons').click();
+    await expect(page.getByTestId('lessons-drawer')).toBeVisible();
+    await page.getByTestId('launch-lesson-1-shape-size').click();
+    await expect(page.getByTestId('active-lesson-card')).toBeVisible();
+
+    // Solve Lesson 1: a = 14000 km, e = 0.40
+    const aInput = page.getByLabel('Semi-Major Axis numeric value (km)');
+    await aInput.click();
+    await aInput.fill('14000');
+    await aInput.press('Enter');
+
+    const eInput = page.getByLabel('Eccentricity numeric value ()');
+    await eInput.click();
+    await eInput.fill('0.40');
+    await eInput.press('Enter');
+
+    await expect(page.getByTestId('lesson-complete-banner')).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: 'test-results/m3-lesson-complete.png' });
+
+    // 2. Open Educator Builder, customize title & lock all COEs
+    await page.getByTestId('btn-educator').click();
+    await expect(page.getByTestId('educator-drawer')).toBeVisible();
+    const titleInput = page.getByTestId('educator-title-input');
+    await titleInput.fill('Physics 101: Circularize Lab');
+    await page.getByTestId('lock-coe.all').check();
+
+    // 3. Open Share Modal, test malformed JSON rejection, then copy #s= URL
+    await page.getByTestId('btn-share').click();
+    await expect(page.getByTestId('share-modal')).toBeVisible();
+    await page.getByTestId('import-json-textarea').fill('{invalid json');
+    await page.getByTestId('import-json-btn').click();
+    await expect(page.getByTestId('import-error-msg')).toContainText('INVALID_JSON');
+
+    const shareUrl = await page.getByTestId('share-url-input').inputValue();
+    expect(shareUrl).toContain('#s=');
+
+    // 4. Open shared URL in a fresh navigation and verify exact restoration + locked controls!
+    const hashPart = shareUrl.slice(shareUrl.indexOf('#s='));
+    await page.goto(`/${hashPart}`);
+    await expect(page.getByTestId('scenario-title')).toHaveText('Physics 101: Circularize Lab');
+    await expect(page.getByLabel('Eccentricity numeric value ()')).toBeDisabled();
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

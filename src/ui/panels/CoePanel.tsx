@@ -33,7 +33,13 @@ export const CoePanel: React.FC = () => {
   const nuAsymptoteDeg = hyperbolicAsymptoteAngle(coe.eccentricity) * RAD_TO_DEG;
   const nuMinDeg = isOpen ? -(0.85 * nuAsymptoteDeg) : 0;
   const nuMaxDeg = isOpen ? 0.85 * nuAsymptoteDeg : 360;
-  const nuDeg = coe.trueAnomaly * RAD_TO_DEG;
+  const normalizeDisplayDeg360 = (rad: number): number => {
+    const deg = ((rad * RAD_TO_DEG) % 360 + 360) % 360;
+    return deg >= 359.95 ? 0 : deg;
+  };
+  const raanDeg = normalizeDisplayDeg360(coe.raan);
+  const argpDeg = normalizeDisplayDeg360(coe.argPeriapsis);
+  const nuDeg = isOpen ? coe.trueAnomaly * RAD_TO_DEG : normalizeDisplayDeg360(coe.trueAnomaly);
 
   const conicBadgeStyle =
     coe.conicType === 'hyperbolic' || coe.conicType === 'parabolic'
@@ -165,7 +171,7 @@ export const CoePanel: React.FC = () => {
           symbol="Ω"
           label="Asc. Node (RAAN)"
           unit="deg"
-          value={coe.raan * RAD_TO_DEG}
+          value={raanDeg}
           min={0}
           max={360}
           step={0.5}
@@ -189,7 +195,7 @@ export const CoePanel: React.FC = () => {
           symbol="ω"
           label="Arg. of Periapsis"
           unit="deg"
-          value={coe.argPeriapsis * RAD_TO_DEG}
+          value={argpDeg}
           min={0}
           max={360}
           step={0.5}
