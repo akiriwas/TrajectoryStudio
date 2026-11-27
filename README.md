@@ -1,10 +1,89 @@
 # TrajectoryStudio
 
-Interactive 3D orbital mechanics and trajectory visualization teaching workbench.
+An interactive, 100% client-side **3D orbital mechanics and trajectory visualization teaching workbench** built to give learners, students, and educators *"KSP maneuver-node intuition without game friction."*
 
-> **Educational Simulation Only:** TrajectoryStudio is designed for learning and visual intuition—not for operational spacecraft navigation, flight dynamics, or collision avoidance.
+> **Educational Simulation Only:** TrajectoryStudio is designed for learning, classroom demonstrations, and astrodynamics intuition—it is **not** intended for operational spacecraft navigation, flight dynamics, pass prediction, or collision avoidance.
 
-See **[USER_GUIDE.md](./USER_GUIDE.md)** for full instructions, controls, keyboard shortcuts, and guided experiments.
+See **[USER_GUIDE.md](./USER_GUIDE.md)** for step-by-step usage instructions, keyboard shortcuts, and hands-on experiments.
+
+---
+
+## Key Features
+
+### 1. 6 Classical Orbital Elements & 3D Geometric Spotlighting
+- Interactive sliders and precision numeric inputs for **Semi-Major Axis ($a$)**, **Eccentricity ($e$)**, **Inclination ($i$)**, **RAAN ($\Omega$)**, **Argument of Periapsis ($\omega$)**, and **True Anomaly ($\nu$)**.
+- **Hover / Drag 3D Spotlight:** Hovering or dragging any element dynamically spotlights its exact 3D plane, angle arc ($i, \Omega, \omega, \nu$), Line of Nodes (`AN`/`DN`), Line of Apsides (`Pe`/`Ap`), Vernal Equinox ($\Upsilon$), or vectors ($\vec{r}, \vec{v}, \vec{h}, \vec{e}$).
+- **Singularity-Free Conics:** Universal Variable Lagrange $f, g$ + Stumpff $C(z), S(z)$ propagation handles circular ($e = 0$), equatorial ($i = 0^\circ$), parabolic ($e = 1$), and hyperbolic escape ($e > 1$, holding periapsis $r_p$ fixed across $e = 1$ with strict $a < 0$ and hyperbolic render horizon arrowheads).
+- **Automatic Baseline & Pinned Comparison Ghosts:** Dragging any control leaves a dashed baseline ghost; pin up to 5 reference orbits for side-by-side comparison.
+
+### 2. KSP-Style 3D VNB Maneuver Planner & Reversible Ledger
+- Click anywhere along the 3D orbit (or use `+ Pe`, `+ Ap`, `+ AN`, `+ DN`, `+ Now` quick-add buttons) to drop impulsive burn nodes and chain multi-burn transfers (such as 2-burn Hohmann LEO $\to$ GEO transfers).
+- **6-Axis Orthogonal VNB Gizmo:** Screen-space projected Prograde/Retrograde, Normal/Anti-Normal, and Radial Out/In handles with colorblind-safe 3D silhouettes (cones, triangles, discs), `Shift` fine-precision dragging, and synchronized sliders.
+- **Time-Reversible Execution & Undo/Redo:** Play forward or rewind backward across burns without corrupting baseline state; step nodes by `±1 Orbit`; collapse burns via **Bake Burn**; full atomic 50-step Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
+
+### 3. Live KaTeX Math Bridge, Anchored Reference Guide & Natural Earth Ground Track
+- **Live Intuition & Math Panel:** Real-time plain-English feedback, live post-burn/post-flyby comparison deltas ($\Delta Pe, \Delta Ap, \Delta T, \Delta i, \Delta e, \Delta\varepsilon$), and synchronous offline KaTeX equations (Vis-Viva, Specific Energy, Kepler's 3rd Law, Angular Momentum, Polar Conic, and VNB flight-path angle $\gamma$).
+- **Click-to-Learn Reference Guide:** Every telemetry card, delta chip, equation header, and variable chip opens a dedicated offline **`?view=reference#<anchor>`** explanation tab scrolled straight to that concept.
+- **Synchronized 2D Ground Track (`G`):** Resizable, 100% offline **Natural Earth 110m Equirectangular (Plate Carrée)** projection (`d3-geo` + `world-atlas`) with interior borders, spherical anti-meridian clipping, sub-satellite visibility footprint, configurable future tracks (`1×`–`3×` orbits), and a matching `2048×1024` 3D Earth texture. Non-Earth bodies render a clean body-tinted lat/lon graticule.
+
+### 4. Guided Interactive Lessons (11 Lessons) & Educator Tools
+- **7 Core Lessons (Beginner & Intermediate):**
+  1. *Shape & Size ($a, e$)*
+  2. *Tilting & Twisting in 3D ($i, \Omega, \omega$)*
+  3. *Your First Burn: Circularize!*
+  4. *The Hohmann Transfer (LEO $\to$ GEO)*
+  5. *Why Plane Changes Are Expensive*
+  6. *Ground Tracks: Park Over One Longitude (GEO)*
+  7. *Phasing & Orbital Rendezvous* (with live moving target spacecraft & closest-approach solver)
+- **4 Advanced Lessons:**
+  8. *Sun-Synchronous Orbit ($J_2$ Precession)*
+  9. *Lunar Gravity-Assist Flyby (Patched Conics)*
+  10. *Interplanetary Slingshot (Earth $\to$ Mars)*
+  11. *Lagrange Points & $L_4$ Trojan Stability (CR3BP)*
+- **Educator Scenario Builder (`Author`) & Stateless Sharing (`Share`):** Customize titles/instructions, pin static or moving targets, enforce granular dispatcher-level control locks, and distribute via compressed **`#s=...` URLs** (with 4,000-char safety guard) or Zod-validated **`.trajectory.json`** files—zero backend required.
+
+### 5. Advanced Mode: Real-World Presets, SGP4 TLEs, $J_2$, Patched Conics & CR3BP
+Toggle **`Basic / Advanced`** in the top bar to unlock **`Presets / TLE`**, multi-body systems, and advanced propagators:
+- **15 Curated Real-World & Mission Presets:** ISS (SGP4), Sun-Synchronous ($J_2$), Hubble, GPS (MEO), GEO, Molniya ($63.43^\circ$), GTO, Translunar Injection, **Apollo 8 — Lunar Free-Return & LOI-1 Capture**, Lunar Flyby & Gravity Assist, Earth $\to$ Mars Encounter, Jupiter Gravity-Assist Slingshot, and Earth–Moon $L_2$ 3D Northern Halo / $L_4$ Trojan Tadpole / $L_1$ Gateway Lyapunov orbits.
+- **NORAD TLE / Vallado SGP4 Importer:** Strict modulo-10 checksum validation, UTC clock display, stale-epoch warnings (`> 14 days`), and one-click **Convert Snapshot to Sandbox Orbit**.
+- **$J_2$ Oblateness Numerical Engine (Web Worker RK45):** Adaptive Dormand-Prince RK45 running off-thread to visualize real-time nodal precession ($\dot{\Omega}$) and apsidal drift ($\dot{\omega}$).
+- **Hierarchical Patched Conics (Earth–Moon & Solar System Ecliptic J2000):** Bisection SOI root-finding (`< 1e-4 s`), hysteresis deadband, rendered Moon `AN`/`DN` nodes, translucent SOI spheres, planetary axial obliquity with exact Ecliptic $\leftrightarrow$ Equatorial SOI transforms, flyby turning angle $\delta$ & gravity-assist $\Delta v$ analytics, and zero-jitter **floating-origin Focus Body switching** (`Earth | Moon` or `Sun | Venus | Earth | Mars | Jupiter`).
+- **Idealized CR3BP & General N-Body (`RK45` + 4th-Order Symplectic Yoshida):** Circular coplanar Earth–Moon CR3BP in the Web Worker with analytical **$L_1$–$L_5$ Lagrange points**, live **Jacobi Constant ($C_J$)** conservation diagnostics, and one-click **`Co-Rotating | Inertial`** frame switching.
+
+### 6. Classroom & Accessibility Modes
+- **Dual Themes:** Mission-Control **Dark Space** and Print-Friendly High-Contrast **Light Diagram** mode (WCAG 2.1 AA contrast).
+- **Presentation Mode (`P`):** Hides side panels for full-screen classroom projection; respects `prefers-reduced-motion` and keyboard navigation.
+
+---
+
+## Physics Verification & Benchmarks
+
+All astrodynamics math runs in pure `Float64` SI units inside `src/physics/` (zero React, Three.js, or DOM imports) and is verified automatically on every build (`46/46` Vitest tests):
+
+| Verification Benchmark | Reference / Method | Verified Tolerance |
+| :--- | :--- | :--- |
+| **COE $\leftrightarrow$ State Vector Round-Trip (100 orbits)** | Curtis Ch. 4 (Ex. 4.3 & 4.7) | `< 1e-6 m` pos, `< 1e-9 m/s` vel |
+| **Universal Variable Kepler Propagation** | Curtis Ch. 3 (Ex. 3.6 & 3.7) & 100-orbit $\varepsilon, h$ | `< 1e-4 m`, `< 1e-11` rel drift |
+| **Hohmann Transfer & Plane Change** | Analytical Vis-Viva & $\Delta v = 2v\sin(\Delta i/2)$ | `< 1e-6` relative / rad |
+| **Ground-Track Earth Rotation (GEO)** | IAU 1982 GMST (`280.46061837°` at J2000) | `< 1e-4 deg` over 24 h |
+| **Vallado SGP4 TLE Propagation** | Spacetrack Report #3 (#00005 Vanguard 1, TEME) | `< 10 m` |
+| **$J_2$ Secular Precession (SSO & Molniya)** | Analytical $\dot{\Omega}, \dot{\omega}$ vs. RK45 | `< 0.5%` |
+| **Patched Conics SOI Continuity & Flyby** | Equatorial & Ecliptic $\leftrightarrow$ Equatorial + $\delta = 2\arcsin(1/e)$ | `< 1e-6 m`, `< 1e-4 rad` |
+| **Apollo 8 Free-Return & LOI-1 Capture** | `111 km` far-side perilune + circular LLO capture | `111 ± 0.5 km`, `e < 0.02` |
+| **Idealized CR3BP $L_1$–$L_5$ & Jacobi Constant** | Quintic root solver + 100-day RK45 & Yoshida 4th-order | `< 1e-9 m/s²`, `|ΔC_J/C_J| < 1e-6` |
+
+---
+
+## Architecture & Tech Stack
+
+- **Strict 4-Layer Separation:**
+  - `src/physics/` — Pure TypeScript `Float64` astrodynamics core (zero UI/Three.js/DOM).
+  - `src/state/` & `src/scenarios/` — Canonical Zustand `SimulationDocument`, lock-enforcing command dispatcher, Undo/Redo, derived selectors, Zod v1 schema, URL codec, presets & 11-lesson curriculum.
+  - `src/workers/` — ES Module Web Worker for off-thread `j2_rk45`, `nbody_rk45`, and `nbody_yoshida` with zero-copy `Float64Array` buffer transfer and stale-job cancellation.
+  - `src/renderer/` & `src/ui/` — Imperative Three.js WebGL2 viewport (`OrbitControls`, `CSS2DRenderer`, floating-origin scaling), offline `d3-geo` Canvas 2D ground track, and React 18 + Tailwind CSS v4 workbench.
+- **Stack:** Vite 6 · TypeScript 5 (`strict`) · React 18 · Tailwind CSS v4 · Three.js · Zustand · KaTeX · `d3-geo` + `world-atlas` · `satellite.js` · Zod · `lz-string` · Vitest · Playwright.
+
+---
 
 ## Quick Start
 
@@ -13,24 +92,31 @@ npm install
 npm run dev
 ```
 
-To access from another machine on your local network:
+Open **`http://localhost:5173`** in any modern WebGL2 browser. To access from another device on your local network:
 
 ```bash
 npm run dev -- --host
 ```
 
+For an optimized static production preview:
+
+```bash
+npm run build
+npm run preview -- --host
+```
+
 ## Verification & Testing
 
 ```bash
-# TypeScript strict typecheck
+# Strict TypeScript check
 npm run typecheck
 
-# Headless Physics V&V Benchmarks (Curtis / Analytical) & State Tests
+# 46 Headless Physics V&V Benchmarks, State Machine & 11-Lesson Tests (Vitest)
 npm test
 
 # Production static bundle build
 npm run build
 
-# Browser WebGL2 End-to-End Tests (Playwright + Chromium)
+# 6 Browser WebGL2 End-to-End Suites (Playwright + Chromium)
 npm run test:e2e
 ```
