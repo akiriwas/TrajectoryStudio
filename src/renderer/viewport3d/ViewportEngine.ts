@@ -16,6 +16,7 @@ import {
 import { getScenePalette } from '../themePalette';
 import { BodyMesh } from './BodyMesh';
 import { MultiBodySystemLayer } from './MultiBodySystemLayer';
+import { OpsOverlayLayer } from './OpsOverlayLayer';
 import { OrbitLines } from './OrbitLines';
 import { GeometricOverlays } from './GeometricOverlays';
 import { ManeuverGizmo, type GizmoHandleInfo } from './ManeuverGizmo';
@@ -82,6 +83,7 @@ export class ViewportEngine {
   private readonly starfield: THREE.Points;
   private readonly bodyMesh = new BodyMesh();
   private readonly multiBodyLayer = new MultiBodySystemLayer();
+  private readonly opsLayer = new OpsOverlayLayer();
   private readonly orbitLines = new OrbitLines();
   private readonly overlays = new GeometricOverlays();
   private readonly maneuverGizmo = new ManeuverGizmo();
@@ -147,6 +149,7 @@ export class ViewportEngine {
     this.scene.add(this.starfield);
     this.scene.add(this.bodyMesh.group);
     this.scene.add(this.multiBodyLayer.group);
+    this.scene.add(this.opsLayer.group);
     this.scene.add(this.orbitLines.group);
     this.scene.add(this.overlays.group);
     this.scene.add(this.maneuverGizmo.group);
@@ -526,9 +529,18 @@ export class ViewportEngine {
       doc,
       viewport.simTimeSec,
       viewport.editingBaselineGhost,
-      viewport.numericalSegmentCache
+      viewport.numericalSegmentCache,
+      viewport.activeStationId
     );
     this.latestDerivedView = view;
+
+    // Align directional Sun lighting with real solar vector when Earth/Moon Shadow overlay is enabled
+    if (viewport.overlays.earthShadow && view.eclipse) {
+      const sunScene = physicsDirToScene(view.eclipse.sunDirBci).normalize();
+      this.sunLight.position.copy(sunScene).multiplyScalar(24);
+    } else {
+      this.sunLight.position.set(12, 6, 8);
+    }
 
     if (viewport.cameraPresetNonce !== this.lastCameraPresetNonce) {
       this.lastCameraPresetNonce = viewport.cameraPresetNonce;
@@ -563,6 +575,14 @@ export class ViewportEngine {
       viewport.overlays,
       viewport.theme,
       palette,
+      this.camera
+    );
+    this.opsLayer.update(
+      doc.bodySystemId,
+      view,
+      ctx,
+      viewport.overlays,
+      viewport.theme,
       this.camera
     );
     this.orbitLines.update(view, ctx, palette, this.camera);
@@ -640,6 +660,7 @@ export class ViewportEngine {
     this.controls.dispose();
     this.bodyMesh.dispose();
     this.multiBodyLayer.dispose();
+    this.opsLayer.dispose();
     this.orbitLines.dispose();
     this.overlays.dispose();
     this.maneuverGizmo.dispose();

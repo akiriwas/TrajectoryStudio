@@ -303,4 +303,41 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('LEO & Lunar Ops: enables Ground Station / NASA DSN tracking & 3D Earth/Moon Umbra Shadow with live pass & eclipse telemetry', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.goto('/');
+
+    // 1. Enable Cape Canaveral Ground Station + 3D Earth Shadow + Ground Track in LEO/MEO
+    await page.getByTestId('btn-ground-station-menu').click();
+    await page.getByTestId('station-opt-ksc').click();
+    await expect(page.getByTestId('ground-station-card')).toBeVisible();
+    await expect(page.getByTestId('ground-station-card')).toContainText('KSC');
+
+    await page.getByTestId('btn-toggle-shadow').click();
+    await expect(page.getByTestId('eclipse-card')).toBeVisible();
+    await expect(page.getByTestId('eclipse-card')).toContainText('%');
+
+    await page.getByRole('button', { name: /Ground Track/i }).click();
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: 'test-results/ops-leo-station-shadow.png' });
+
+    // 2. Load Apollo 8 & switch to NASA DSN Auto (3-dish lunar tracking!)
+    await page.getByRole('button', { name: 'Close Ground Track' }).click();
+    await page.getByTestId('toggle-advanced-mode').click();
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-apollo-8').click();
+    await page.getByTestId('btn-ground-station-menu').click();
+    await page.getByTestId('station-opt-dsn-auto').click();
+    await expect(page.getByTestId('ground-station-card')).toContainText('DSN');
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

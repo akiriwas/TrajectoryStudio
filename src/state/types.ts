@@ -16,6 +16,8 @@ import type { ErrorClass } from '../physics/validation/sanitize';
 import type { EvaluatedManeuverNode } from '../physics/maneuvers/ledger';
 import type { FlybyAnalytics } from '../physics/propagators/patchedConics';
 import type { Cr3bpDiagnostics } from '../physics/propagators/cr3bpNbody';
+import type { EclipseAnalysis } from '../physics/ops/eclipse';
+import type { StationTrackingSummary } from '../physics/ops/groundStations';
 
 export type LockKey =
   | 'coe.a'
@@ -59,6 +61,7 @@ export interface OverlayVisibilityConfig {
   readonly labels: boolean;
   readonly soiSpheres: boolean;
   readonly lagrangePoints: boolean;
+  readonly earthShadow: boolean;
 }
 
 export interface StructuredAppError {
@@ -113,6 +116,7 @@ export interface RuntimeViewportState {
   cameraPreset: CameraPresetId;
   cameraPresetNonce: number;
   focusBodyId: BodyId;
+  activeStationId: string | null;
   overlays: OverlayVisibilityConfig;
   activeDrawer: 'none' | 'lessons' | 'educator' | 'presets' | 'share';
   groundTrackOpen: boolean;
@@ -146,6 +150,8 @@ export interface DerivedSimulationView {
     readonly argpDotDegPerDay: number;
   } | null;
   readonly cr3bpDiagnostics: Cr3bpDiagnostics | null;
+  readonly eclipse: EclipseAnalysis | null;
+  readonly stationTracking: StationTrackingSummary | null;
 }
 
 export type QuickNodeMarker = 'now' | 'periapsis' | 'apoapsis' | 'asc_node' | 'desc_node';

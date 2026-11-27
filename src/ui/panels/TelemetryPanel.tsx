@@ -110,13 +110,15 @@ export const TelemetryPanel: React.FC = () => {
   const active = useTrajectoryStore((s) => s.viewport.activeElement);
   const activeBurnAxis = useTrajectoryStore((s) => s.viewport.activeBurnAxis);
   const cameraFrame = useTrajectoryStore((s) => s.viewport.cameraFrame);
+  const activeStationId = useTrajectoryStore((s) => s.viewport.activeStationId);
+  const earthShadowOn = useTrajectoryStore((s) => s.viewport.overlays.earthShadow);
   const setFocusBody = useTrajectoryStore((s) => s.setFocusBody);
   const setCameraFrame = useTrajectoryStore((s) => s.setCameraFrame);
   const setSimTime = useTrajectoryStore((s) => s.setSimTime);
 
   const view = useMemo(
-    () => computeDerivedView(doc, simTimeSec, baselineGhost, numericalCache),
-    [doc, simTimeSec, baselineGhost, numericalCache]
+    () => computeDerivedView(doc, simTimeSec, baselineGhost, numericalCache, activeStationId),
+    [doc, simTimeSec, baselineGhost, numericalCache, activeStationId]
   );
 
   const body = getBody(view.activeBodyId);
@@ -425,6 +427,147 @@ export const TelemetryPanel: React.FC = () => {
                 })}
               </div>
             )}
+          </section>
+        )}
+
+        {/* Ground Station Visibility & Pass Predictor Card (LEO + NASA DSN) */}
+        {view.stationTracking && (
+          <section
+            data-testid="ground-station-card"
+            className="space-y-2 rounded-lg border p-2.5 text-xs"
+            style={{
+              borderColor: view.stationTracking.activeLook.inView
+                ? 'var(--accent-prograde)'
+                : view.stationTracking.activeLook.isLunarOcculted
+                  ? 'var(--accent-danger)'
+                  : 'var(--border-strong)',
+              background: 'var(--surface-elevated)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-primary)' }}>
+                📡 {view.stationTracking.activeLook.station.shortName}
+              </span>
+              <span
+                data-testid="station-link-badge"
+                className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold"
+                style={{
+                  background: 'var(--bg-canvas)',
+                  color: view.stationTracking.activeLook.inView
+                    ? 'var(--accent-prograde)'
+                    : view.stationTracking.activeLook.isLunarOcculted
+                      ? 'var(--accent-danger)'
+                      : 'var(--text-muted)',
+                }}
+              >
+                {view.stationTracking.activeLook.inView
+                  ? 'IN VIEW'
+                  : view.stationTracking.activeLook.isLunarOcculted
+                    ? 'LUNAR BLACKOUT'
+                    : 'BELOW HORIZON'}
+              </span>
+            </div>
+
+            <dl className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+              <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Elevation / Az
+                </dt>
+                <dd className="tabular-nums font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {view.stationTracking.activeLook.elevationDeg.toFixed(1)}° /{' '}
+                  {view.stationTracking.activeLook.azimuthDeg.toFixed(0)}°
+                </dd>
+              </div>
+              <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Range / Light-Time
+                </dt>
+                <dd className="tabular-nums font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {Math.round(view.stationTracking.activeLook.slantRangeMeters / 1000).toLocaleString()} km ·{' '}
+                  {view.stationTracking.activeLook.oneWayLightTimeSec >= 0.1
+                    ? `${view.stationTracking.activeLook.oneWayLightTimeSec.toFixed(2)}s`
+                    : `${(view.stationTracking.activeLook.oneWayLightTimeSec * 1000).toFixed(1)}ms`}
+                </dd>
+              </div>
+            </dl>
+
+            {view.stationTracking.upcomingPasses.length > 0 && (
+              <div className="space-y-1">
+                <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                  Upcoming Passes (Click to Jump to AOS)
+                </div>
+                {view.stationTracking.upcomingPasses.slice(0, 3).map((pass, idx) => (
+                  <button
+                    key={`${pass.aosEpochSec}-${idx}`}
+                    type="button"
+                    onClick={() => setSimTime(pass.aosEpochSec)}
+                    className="flex w-full items-center justify-between rounded px-2 py-1 text-left font-mono text-[10px] transition-opacity hover:opacity-90"
+                    style={{ background: 'var(--bg-canvas)' }}
+                  >
+                    <span style={{ color: 'var(--accent-prograde)' }}>
+                      AOS T+{formatDuration(pass.aosEpochSec - doc.scenarioEpochSec)}
+                    </span>
+                    <span style={{ color: 'var(--text-secondary)' }}>
+                      Max {pass.maxElevationDeg.toFixed(0)}° · {formatDuration(pass.durationSec)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Solar Illumination & Earth/Moon Eclipse Card */}
+        {earthShadowOn && view.eclipse && (
+          <section
+            data-testid="eclipse-card"
+            className="space-y-1.5 rounded-lg border p-2.5 text-xs"
+            style={{
+              borderColor:
+                view.eclipse.status === 'sunlit' ? 'var(--accent-warning)' : 'var(--accent-normal)',
+              background: 'var(--surface-elevated)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-warning)' }}>
+                ☀ Solar Illumination & Eclipse
+              </span>
+              <span
+                data-testid="eclipse-status-badge"
+                className="rounded px-1.5 py-0.5 font-mono text-[10px] font-bold"
+                style={{
+                  background: 'var(--bg-canvas)',
+                  color:
+                    view.eclipse.status === 'sunlit'
+                      ? 'var(--accent-warning)'
+                      : 'var(--accent-normal)',
+                }}
+              >
+                {view.eclipse.status === 'sunlit'
+                  ? 'SUNLIT'
+                  : view.eclipse.status === 'umbra_earth'
+                    ? 'EARTH UMBRA'
+                    : 'LUNAR UMBRA'}
+              </span>
+            </div>
+            <dl className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+              <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Sunlit Fraction
+                </dt>
+                <dd className="tabular-nums font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {(view.eclipse.sunlitFraction * 100).toFixed(1)}%
+                </dd>
+              </div>
+              <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Eclipse / Segment
+                </dt>
+                <dd className="tabular-nums font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {formatDuration(view.eclipse.eclipseDurationSec)}
+                </dd>
+              </div>
+            </dl>
           </section>
         )}
 

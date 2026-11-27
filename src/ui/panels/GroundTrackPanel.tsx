@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Globe, X } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
-import { computeCurrentState } from '../../state/selectors';
+import { computeCurrentState, computeDerivedView } from '../../state/selectors';
 import { getBody } from '../../physics/constants/bodies';
 import { computeGroundTrackSeries } from '../../physics/groundtrack/projection';
 import { renderGroundTrackCanvas } from '../../renderer/groundtrack/GroundTrackRenderer';
@@ -16,6 +16,7 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
   const theme = useTrajectoryStore((s) => s.viewport.theme);
   const futureOrbits = useTrajectoryStore((s) => s.viewport.groundTrackFutureOrbits);
   const cameraFrame = useTrajectoryStore((s) => s.viewport.cameraFrame);
+  const activeStationId = useTrajectoryStore((s) => s.viewport.activeStationId);
   const setGroundTrackOpen = useTrajectoryStore((s) => s.setGroundTrackOpen);
   const setGroundTrackFutureOrbits = useTrajectoryStore((s) => s.setGroundTrackFutureOrbits);
 
@@ -23,6 +24,19 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
     () => computeCurrentState(doc, simTimeSec, numericalCache),
     [doc, simTimeSec, numericalCache]
   );
+  const stationMarker = useMemo(() => {
+    if (!activeStationId || doc.bodySystemId === 'solar_system') return null;
+    const view = computeDerivedView(doc, simTimeSec, null, numericalCache, activeStationId);
+    const look = view.stationTracking?.activeLook;
+    if (!look) return null;
+    return {
+      shortName: look.station.shortName,
+      latDeg: look.station.latDeg,
+      lonDeg: look.station.lonDeg,
+      inView: look.inView,
+      footprintRadiusDeg: Math.max(8, Math.min(45, (view.elements.currentRadius - getBody('earth').radius) / 250_000 + 12)),
+    };
+  }, [activeStationId, doc, simTimeSec, numericalCache]);
   const body = getBody(currentInstantState.bodyId);
   const isDisabledForBody = body.id === 'sun' || cameraFrame === 'corotating';
 
@@ -65,8 +79,9 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
       activeTrack,
       ghostTracks,
       hasManeuvers: doc.maneuverLedger.length > 0,
+      stationMarker,
     });
-  }, [theme, body, activeTrack, ghostTracks, doc.maneuverLedger.length]);
+  }, [theme, body, activeTrack, ghostTracks, doc.maneuverLedger.length, stationMarker]);
 
   // Redraw cleanly on container resize
   useEffect(() => {
@@ -79,11 +94,12 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
         activeTrack,
         ghostTracks,
         hasManeuvers: doc.maneuverLedger.length > 0,
+        stationMarker,
       });
     });
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [theme, body, activeTrack, ghostTracks, doc.maneuverLedger.length]);
+  }, [theme, body, activeTrack, ghostTracks, doc.maneuverLedger.length, stationMarker]);
 
   return (
     <section
