@@ -8,6 +8,9 @@ import { OverlayMenu } from './ui/panels/OverlayMenu';
 import { PlaybackBar } from './ui/layout/PlaybackBar';
 import { GroundTrackPanel } from './ui/panels/GroundTrackPanel';
 import { ViewportCanvas } from './ui/viewport/ViewportCanvas';
+import { LessonsDrawer } from './ui/drawers/LessonsDrawer';
+import { EducatorBuilderDrawer } from './ui/drawers/EducatorBuilderDrawer';
+import { ShareModal } from './ui/drawers/ShareModal';
 
 const DEFAULT_GROUND_TRACK_HEIGHT_PX = 224;
 const MIN_GROUND_TRACK_HEIGHT_PX = 140;
@@ -200,6 +203,10 @@ export const App: React.FC = () => {
 
         {!presentationMode && <TelemetryPanel />}
       </div>
+
+      <LessonsDrawer />
+      <EducatorBuilderDrawer />
+      <ShareModal />
     </div>
   );
 };

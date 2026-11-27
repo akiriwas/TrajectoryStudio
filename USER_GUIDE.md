@@ -102,7 +102,33 @@ When a node is selected, its 6 orthogonal **VNB (KSP)** handles appear in 3D spa
 
 ---
 
-## 6. Comparison Ghosts, Overlays & Time Controls
+## 6. Guided Lessons, Educator Builder & Stateless Sharing
+
+### Guided Interactive Lessons (`Lessons` Button)
+TrajectoryStudio includes **7 progressive, hands-on lessons** with live tolerance validation, progressive hints, and local progress persistence:
+1. **Shape & Size ($a, e$)** — Stretch a circle into a target ellipse.
+2. **Tilting & Twisting in 3D ($i, \Omega, \omega$)** — Orient an orbital plane in 3D space.
+3. **Your First Burn: Circularize!** — Use a Prograde maneuver node at Apoapsis.
+4. **The Hohmann Transfer (LEO $\rightarrow$ GEO)** — Chain two Prograde burns within a $\Delta v$ budget.
+5. **Why Plane Changes Are Expensive** — Compare Periapsis vs. Apoapsis Normal burns.
+6. **Ground Tracks: Park Over One Longitude (GEO)** — Collapse a sinusoidal ground track into a figure-8 and then a stationary dot.
+7. **Phasing & Orbital Rendezvous** — Burn Retrograde to drop into a faster phasing orbit and intercept a **live moving target spacecraft**.
+
+*(Lessons never override your Dark/Light theme or reduced-motion preferences; clicking **Exit** unlocks the full sandbox.)*
+
+### Educator Scenario Builder (`Author` Button)
+- Customize the **Scenario Title** and **Student Instructions** (rendered safely as plain text).
+- Pin the current orbit as a **Target Goal Orbit** (with optional **Moving Target Spacecraft** animation for rendezvous labs).
+- Enforce granular **Control Locks** (e.g., lock all 6 COEs to require maneuver nodes, or lock individual elements).
+- Save scenarios to your browser library or click **Share Link** to distribute them.
+
+### Stateless URL & `.trajectory.json` Sharing (`Share` Button)
+- Generates a compressed, self-contained **`#s=...`** URL that restores your exact orbit, maneuvers, locks, and instructions with zero backend.
+- Enforces a **4,000-character safe URL ceiling** with an automatic **Download `.trajectory.json`** fallback for complex scenarios, plus schema-validated JSON import.
+
+---
+
+## 7. Comparison Ghosts, Overlays & Time Controls
 
 - **Automatic Baseline Ghost:** Whenever you drag a slider, your original orbit stays visible as a **dashed ghost curve** until you release—making cause-and-effect unmistakable.
 - **Pin Comparison Ghosts:** Click **Pin Current** (bottom of the left panel) to snapshot up to 5 reference orbits and keep them overlaid while you experiment.
@@ -151,6 +177,5 @@ When a node is selected, its 6 orthogonal **VNB (KSP)** handles appear in 3D spa
 
 ## 8. Roadmap & Upcoming Features
 
-- **Milestone 1 & 2 *(Current — Live)*:** Interactive 3D viewport, Universal Variable Kepler physics, 6 COE playground with hover spotlighting, KSP-style 3D VNB Maneuver Planner (click-orbit placement, 6-axis drag gizmo, multi-burn chaining, `±1 Orbit` stepping, reversible ledger playback & Bake), Live KaTeX Math Bridge, Comparison Deltas, and Synchronized Offline 2D Ground-Track Map.
-- **Milestone 3 *(Next)*:** 7 guided interactive lessons & challenges (including Phasing & Rendezvous), Educator Scenario Builder with control locks, and stateless URL / JSON sharing.
-- **Milestone 4 (Advanced Mode):** Real-world satellite presets, TLE / SGP4 propagator, $J_2$ oblateness precession (Web Worker), Earth–Moon & Solar System Patched Conics, and CR3BP / Lagrange Points ($L_1$–$L_5$).
+- **Milestone 1–3 *(Current — Live)*:** Interactive 3D viewport, Universal Variable Kepler physics, 6 COE playground with hover spotlighting, KSP-style 3D VNB Maneuver Planner, Live KaTeX Math Bridge, Comparison Deltas, resizable Offline 2D Ground-Track Map, **7 Guided Interactive Lessons** (including Moving-Target Rendezvous), **Educator Scenario Builder** with control locks, and **Stateless URL / `.trajectory.json` Sharing**.
+- **Milestone 4 *(Next — Advanced Mode)*:** Real-world satellite presets, TLE / SGP4 propagator, $J_2$ oblateness precession (Web Worker), Earth–Moon & Solar System Patched Conics, and CR3BP / Lagrange Points ($L_1$–$L_5$).

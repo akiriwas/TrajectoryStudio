@@ -8,7 +8,9 @@ import {
   Presentation,
   Orbit,
   Globe,
-  Info,
+  GraduationCap,
+  Wrench,
+  Share2,
 } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 
@@ -17,6 +19,7 @@ export const TopBar: React.FC = () => {
   const theme = useTrajectoryStore((s) => s.viewport.theme);
   const presentationMode = useTrajectoryStore((s) => s.viewport.presentationMode);
   const groundTrackOpen = useTrajectoryStore((s) => s.viewport.groundTrackOpen);
+  const activeDrawer = useTrajectoryStore((s) => s.viewport.activeDrawer);
   const canUndo = useTrajectoryStore((s) => s.undoStack.length > 0);
   const canRedo = useTrajectoryStore((s) => s.redoStack.length > 0);
   const undo = useTrajectoryStore((s) => s.undo);
@@ -24,27 +27,33 @@ export const TopBar: React.FC = () => {
   const toggleTheme = useTrajectoryStore((s) => s.toggleTheme);
   const togglePresentationMode = useTrajectoryStore((s) => s.togglePresentationMode);
   const toggleGroundTrack = useTrajectoryStore((s) => s.toggleGroundTrack);
+  const setActiveDrawer = useTrajectoryStore((s) => s.setActiveDrawer);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
+
+  const toggleDrawer = (drawer: 'lessons' | 'educator' | 'share') => {
+    setActiveDrawer(activeDrawer === drawer ? 'none' : drawer);
+  };
 
   return (
     <header
-      className="flex h-12 shrink-0 items-center justify-between border-b px-3"
+      className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3"
       style={{
         background: 'var(--surface-panel)',
         borderColor: 'var(--border-subtle)',
       }}
     >
       {/* Left: Brand & Scenario Title */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 font-semibold tracking-tight">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 font-semibold tracking-tight">
           <Orbit className="h-5 w-5" style={{ color: 'var(--accent-primary)' }} />
           <span className="text-sm font-bold">TrajectoryStudio</span>
         </div>
         <span
-          className="hidden h-4 w-px sm:inline-block"
+          className="hidden h-4 w-px shrink-0 sm:inline-block"
           style={{ background: 'var(--border-strong)' }}
         />
         <span
+          data-testid="scenario-title"
           className="hidden truncate text-xs font-medium sm:inline-block"
           style={{ color: 'var(--text-secondary)' }}
         >
@@ -53,7 +62,69 @@ export const TopBar: React.FC = () => {
       </div>
 
       {/* Right: Actions */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => toggleDrawer('lessons')}
+          aria-pressed={activeDrawer === 'lessons'}
+          data-testid="btn-lessons"
+          title="Guided Orbital Mechanics Lessons"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors"
+          style={{
+            borderColor: activeDrawer === 'lessons' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+            background:
+              activeDrawer === 'lessons'
+                ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
+                : 'var(--surface-elevated)',
+            color: activeDrawer === 'lessons' ? 'var(--accent-primary)' : 'var(--text-primary)',
+          }}
+        >
+          <GraduationCap className="h-3.5 w-3.5" />
+          <span className="hidden lg:inline">Lessons</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleDrawer('educator')}
+          aria-pressed={activeDrawer === 'educator'}
+          data-testid="btn-educator"
+          title="Educator Scenario Builder & Control Locks"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors"
+          style={{
+            borderColor: activeDrawer === 'educator' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+            background:
+              activeDrawer === 'educator'
+                ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
+                : 'var(--surface-elevated)',
+            color: activeDrawer === 'educator' ? 'var(--accent-primary)' : 'var(--text-primary)',
+          }}
+        >
+          <Wrench className="h-3.5 w-3.5" />
+          <span className="hidden xl:inline">Author</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleDrawer('share')}
+          aria-pressed={activeDrawer === 'share'}
+          data-testid="btn-share"
+          title="Share URL or Export/Import .trajectory.json"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors"
+          style={{
+            borderColor: activeDrawer === 'share' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+            background:
+              activeDrawer === 'share'
+                ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
+                : 'var(--surface-elevated)',
+            color: activeDrawer === 'share' ? 'var(--accent-primary)' : 'var(--text-primary)',
+          }}
+        >
+          <Share2 className="h-3.5 w-3.5" />
+          <span className="hidden lg:inline">Share</span>
+        </button>
+
+        <span className="hidden h-4 w-px sm:inline-block" style={{ background: 'var(--border-strong)' }} />
+
         <button
           type="button"
           onClick={toggleGroundTrack}
@@ -69,7 +140,7 @@ export const TopBar: React.FC = () => {
           }}
         >
           <Globe className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Ground Track</span>
+          <span className="hidden xl:inline">Ground Track</span>
         </button>
 
         <button
@@ -108,7 +179,7 @@ export const TopBar: React.FC = () => {
           type="button"
           onClick={() => dispatch({ type: 'RESET_SCENARIO' })}
           title="Reset Scenario to Initial State"
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors"
           style={{
             borderColor: 'var(--border-subtle)',
             background: 'var(--surface-elevated)',
@@ -116,7 +187,7 @@ export const TopBar: React.FC = () => {
           }}
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Reset</span>
+          <span className="hidden xl:inline">Reset</span>
         </button>
 
         <button
@@ -124,7 +195,7 @@ export const TopBar: React.FC = () => {
           onClick={togglePresentationMode}
           aria-pressed={presentationMode}
           title="Presentation / Classroom Mode (P)"
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors"
           style={{
             borderColor: presentationMode ? 'var(--accent-primary)' : 'var(--border-subtle)',
             background: presentationMode
@@ -134,7 +205,7 @@ export const TopBar: React.FC = () => {
           }}
         >
           <Presentation className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Present</span>
+          <span className="hidden xl:inline">Present</span>
         </button>
 
         <button
@@ -146,7 +217,7 @@ export const TopBar: React.FC = () => {
               ? 'Switch to Print-Friendly Light Diagram Mode'
               : 'Switch to Dark Space Mode'
           }
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors"
           style={{
             borderColor: 'var(--border-subtle)',
             background: 'var(--surface-elevated)',
@@ -154,17 +225,8 @@ export const TopBar: React.FC = () => {
           }}
         >
           {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-          <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+          <span className="hidden md:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
         </button>
-
-        <span
-          title="Educational Simulation Only — Not for operational mission design or navigation"
-          className="hidden h-8 items-center gap-1 rounded-md px-2 text-[11px] xl:inline-flex"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          <Info className="h-3.5 w-3.5" />
-          <span>Educational Sim</span>
-        </span>
       </div>
     </header>
   );
