@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
-import { Camera, Layers, ChevronDown, Crosshair } from 'lucide-react';
+import { Camera, Layers, ChevronDown, Crosshair, Radio, Eclipse } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import type { CameraPresetId, OverlayVisibilityConfig } from '../../state/types';
 import { getSystemBodies } from '../../physics/ephemeris/analytical';
 import { CELESTIAL_BODIES } from '../../physics/constants/bodies';
+import {
+  DSN_AUTO_STATION_ID,
+  getGroundStationById,
+  GROUND_STATIONS,
+} from '../../physics/ops/groundStations';
 
 const CAMERA_PRESETS: { id: CameraPresetId; label: string }[] = [
   { id: 'free', label: '3D' },
@@ -24,25 +29,34 @@ const OVERLAY_ITEMS: { key: keyof OverlayVisibilityConfig; label: string }[] = [
   { key: 'vectorsHE', label: 'Ang. Mom. (h) & Ecc. (e)' },
   { key: 'soiSpheres', label: 'SOI Spheres (Multi-Body)' },
   { key: 'lagrangePoints', label: 'Lagrange Points (L₁–L₅)' },
+  { key: 'earthShadow', label: 'Earth / Moon Shadow (Eclipse)' },
   { key: 'labels', label: '3D Callout Labels' },
 ];
 
 export const OverlayMenu: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const [stationMenuOpen, setStationMenuOpen] = useState(false);
   const bodySystemId = useTrajectoryStore((s) => s.doc.bodySystemId);
   const cameraPreset = useTrajectoryStore((s) => s.viewport.cameraPreset);
   const cameraFrame = useTrajectoryStore((s) => s.viewport.cameraFrame);
   const focusBodyId = useTrajectoryStore((s) => s.viewport.focusBodyId);
+  const activeStationId = useTrajectoryStore((s) => s.viewport.activeStationId);
   const overlays = useTrajectoryStore((s) => s.viewport.overlays);
   const setCameraPreset = useTrajectoryStore((s) => s.setCameraPreset);
   const setCameraFrame = useTrajectoryStore((s) => s.setCameraFrame);
   const setFocusBody = useTrajectoryStore((s) => s.setFocusBody);
+  const setActiveStationId = useTrajectoryStore((s) => s.setActiveStationId);
   const setOverlay = useTrajectoryStore((s) => s.setOverlay);
   const applyOverlayPreset = useTrajectoryStore((s) => s.applyOverlayPreset);
 
   const systemBodies = getSystemBodies(bodySystemId);
   const isMultiBody = systemBodies.length > 1;
   const isCr3bp = bodySystemId === 'earth_moon_cr3bp';
+  const supportsEarthOps = bodySystemId !== 'solar_system';
+  const activeStationLabel =
+    activeStationId === DSN_AUTO_STATION_ID
+      ? 'DSN Auto'
+      : getGroundStationById(activeStationId)?.shortName ?? 'Track';
 
   return (
     <div className="pointer-events-auto absolute left-3 top-3 z-20 flex flex-wrap items-center gap-2">
@@ -145,6 +159,131 @@ export const OverlayMenu: React.FC = () => {
               </button>
             );
           })}
+        </div>
+      )}
+
+      {/* LEO & Lunar Mission Ops: Ground Station Tracking + Shadow/Eclipse Toggle */}
+      {supportsEarthOps && (
+        <div className="flex items-center gap-1.5">
+          <div className="relative">
+            <button
+              type="button"
+              data-testid="btn-ground-station-menu"
+              onClick={() => {
+                setStationMenuOpen((v) => !v);
+                setOpen(false);
+              }}
+              aria-expanded={stationMenuOpen}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-md backdrop-blur"
+              style={{
+                background: activeStationId
+                  ? 'color-mix(in srgb, var(--accent-prograde) 16%, var(--surface-panel))'
+                  : 'var(--surface-panel)',
+                borderColor: activeStationId ? 'var(--accent-prograde)' : 'var(--border-subtle)',
+                color: activeStationId ? 'var(--accent-prograde)' : 'var(--text-primary)',
+              }}
+            >
+              <Radio className="h-3.5 w-3.5" />
+              <span>{activeStationLabel}</span>
+              <ChevronDown className="h-3 w-3" />
+            </button>
+
+            {stationMenuOpen && (
+              <div
+                data-testid="ground-station-dropdown"
+                className="absolute left-0 mt-1.5 w-60 rounded-lg border p-2 shadow-xl backdrop-blur"
+                style={{
+                  background: 'var(--surface-panel)',
+                  borderColor: 'var(--border-strong)',
+                }}
+              >
+                <div className="mb-1 px-1.5 text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                  Ground Station & DSN Tracking
+                </div>
+                <button
+                  type="button"
+                  data-testid="station-opt-off"
+                  onClick={() => {
+                    setActiveStationId(null);
+                    setStationMenuOpen(false);
+                  }}
+                  className="mb-1 flex w-full items-center justify-between rounded px-2 py-1 text-left text-xs"
+                  style={{
+                    background: !activeStationId ? 'var(--surface-elevated)' : 'transparent',
+                    color: !activeStationId ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <span>Off (No Station)</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="station-opt-dsn-auto"
+                  onClick={() => {
+                    setActiveStationId(DSN_AUTO_STATION_ID);
+                    setStationMenuOpen(false);
+                  }}
+                  className="mb-1 flex w-full items-center justify-between rounded px-2 py-1 text-left text-xs font-semibold"
+                  style={{
+                    background:
+                      activeStationId === DSN_AUTO_STATION_ID
+                        ? 'color-mix(in srgb, var(--accent-prograde) 18%, transparent)'
+                        : 'transparent',
+                    color:
+                      activeStationId === DSN_AUTO_STATION_ID
+                        ? 'var(--accent-prograde)'
+                        : 'var(--text-primary)',
+                  }}
+                >
+                  <span>NASA DSN Auto (Lunar)</span>
+                  <span className="font-mono text-[9px] opacity-75">3 Dishes</span>
+                </button>
+                <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+                {GROUND_STATIONS.map((st) => {
+                  const sel = activeStationId === st.id;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      data-testid={`station-opt-${st.id}`}
+                      onClick={() => {
+                        setActiveStationId(st.id);
+                        setStationMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-xs"
+                      style={{
+                        background: sel
+                          ? 'color-mix(in srgb, var(--accent-prograde) 18%, transparent)'
+                          : 'transparent',
+                        color: sel ? 'var(--accent-prograde)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      <span className="truncate">{st.shortName}</span>
+                      <span className="font-mono text-[9px] opacity-70">{st.category}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            data-testid="btn-toggle-shadow"
+            aria-pressed={overlays.earthShadow}
+            onClick={() => setOverlay('earthShadow', !overlays.earthShadow)}
+            title="Toggle 3D Earth & Moon Umbra Shadow (Eclipse Analysis)"
+            className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-md backdrop-blur"
+            style={{
+              background: overlays.earthShadow
+                ? 'color-mix(in srgb, var(--accent-normal) 18%, var(--surface-panel))'
+                : 'var(--surface-panel)',
+              borderColor: overlays.earthShadow ? 'var(--accent-normal)' : 'var(--border-subtle)',
+              color: overlays.earthShadow ? 'var(--accent-normal)' : 'var(--text-primary)',
+            }}
+          >
+            <Eclipse className="h-3.5 w-3.5" />
+            <span>Shadow</span>
+          </button>
         </div>
       )}
 

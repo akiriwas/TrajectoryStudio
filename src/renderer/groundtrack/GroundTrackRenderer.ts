@@ -3,12 +3,21 @@ import type { CelestialBody } from '../../physics/types';
 import type { GroundTrackSeries } from '../../physics/groundtrack/projection';
 import { EARTH_BORDERS_GEOJSON, EARTH_LAND_GEOJSON } from './worldCoastlines';
 
+export interface GroundTrackStationMarker {
+  readonly shortName: string;
+  readonly latDeg: number;
+  readonly lonDeg: number;
+  readonly inView: boolean;
+  readonly footprintRadiusDeg: number;
+}
+
 export interface GroundTrackRenderOptions {
   readonly theme: 'dark' | 'light';
   readonly body: CelestialBody;
   readonly activeTrack: GroundTrackSeries;
   readonly ghostTracks: readonly GroundTrackSeries[];
   readonly hasManeuvers: boolean;
+  readonly stationMarker?: GroundTrackStationMarker | null;
 }
 
 /**
@@ -196,6 +205,53 @@ export function renderGroundTrackCanvas(
     1.25,
     [3, 3]
   );
+
+  // 6b. Active Ground Station Pin + Label on Earth Map
+  if (opts.body.id === 'earth' && opts.stationMarker) {
+    const st = opts.stationMarker;
+    const stX = lonToX(st.lonDeg);
+    const stY = latToY(st.latDeg);
+    const stColor = st.inView
+      ? isDark
+        ? '#34d399'
+        : '#047857'
+      : isDark
+        ? '#94a3b8'
+        : '#475569';
+
+    // Visibility ring around station (approximate angular radius projected on Plate Carrée)
+    const rx = (st.footprintRadiusDeg / 360) * mapW;
+    const ry = (st.footprintRadiusDeg / 180) * mapH;
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(stX, stY, Math.max(8, rx), Math.max(8, ry), 0, 0, Math.PI * 2);
+    ctx.fillStyle = st.inView ? 'rgba(16, 185, 129, 0.12)' : 'rgba(148, 163, 184, 0.08)';
+    ctx.fill();
+    ctx.strokeStyle = stColor;
+    ctx.lineWidth = 1.25;
+    ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Diamond station pin
+    ctx.beginPath();
+    ctx.moveTo(stX, stY - 5);
+    ctx.lineTo(stX + 5, stY);
+    ctx.lineTo(stX, stY + 5);
+    ctx.lineTo(stX - 5, stY);
+    ctx.closePath();
+    ctx.fillStyle = stColor;
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = isDark ? '#070b14' : '#ffffff';
+    ctx.stroke();
+
+    ctx.font = 'bold 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = stColor;
+    ctx.textAlign = 'left';
+    ctx.fillText(st.shortName, stX + 7, stY + 3);
+  }
 
   // 7. Current Sub-Satellite Point
   const curX = lonToX(opts.activeTrack.current.lonDeg);

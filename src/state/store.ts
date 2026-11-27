@@ -45,6 +45,7 @@ export const DEFAULT_OVERLAYS: OverlayVisibilityConfig = {
   labels: true,
   soiSpheres: true,
   lagrangePoints: true,
+  earthShadow: false,
 };
 
 export const MINIMAL_OVERLAYS: OverlayVisibilityConfig = {
@@ -59,6 +60,7 @@ export const MINIMAL_OVERLAYS: OverlayVisibilityConfig = {
   labels: true,
   soiSpheres: true,
   lagrangePoints: true,
+  earthShadow: false,
 };
 
 export function createDefaultDocument(): SimulationDocument {
@@ -144,6 +146,7 @@ export interface TrajectoryStoreState {
   setCameraPreset: (preset: CameraPresetId) => void;
   setCameraFrame: (frame: 'inertial' | 'corotating') => void;
   setFocusBody: (bodyId: BodyId) => void;
+  setActiveStationId: (stationId: string | null) => void;
   setOverlay: <K extends keyof OverlayVisibilityConfig>(key: K, value: OverlayVisibilityConfig[K]) => void;
   applyOverlayPreset: (preset: 'full' | 'minimal') => void;
   toggleGroundTrack: () => void;
@@ -248,6 +251,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
         cameraPreset: 'free',
         cameraPresetNonce: 0,
         focusBodyId: seedDoc.primaryBodyId,
+        activeStationId: null,
         overlays: DEFAULT_OVERLAYS,
         activeDrawer: 'none',
         groundTrackOpen: false,
@@ -1266,6 +1270,15 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
             },
           };
         });
+      },
+
+      setActiveStationId(stationId) {
+        set((s) => ({
+          viewport: {
+            ...s.viewport,
+            activeStationId: stationId,
+          },
+        }));
       },
 
       setOverlay(key, value) {

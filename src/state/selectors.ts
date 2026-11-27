@@ -22,6 +22,8 @@ import {
   computeCr3bpDiagnostics,
   sampleCr3bpNBodyTrajectory,
 } from '../physics/propagators/cr3bpNbody';
+import { computeEclipseAnalysis } from '../physics/ops/eclipse';
+import { evaluateStationTracking } from '../physics/ops/groundStations';
 import { isTleStale, parseTleText } from '../physics/validation/tleParser';
 import { norm } from '../physics/math/vec3';
 
@@ -122,8 +124,22 @@ export function computeDerivedView(
   doc: SimulationDocument,
   simTimeSec: number,
   editingBaselineGhost: OrbitSnapshot | null,
-  numericalCache: TrajectorySegment | null = null
+  numericalCache: TrajectorySegment | null = null,
+  activeStationId: string | null = null
 ): DerivedSimulationView {
+  const attachOps = (
+    base: Omit<DerivedSimulationView, 'eclipse' | 'stationTracking'>
+  ): DerivedSimulationView => ({
+    ...base,
+    eclipse: computeEclipseAnalysis(base.currentState, base.activeSegment, doc.bodySystemId),
+    stationTracking: evaluateStationTracking(
+      activeStationId,
+      base.currentState,
+      base.segments,
+      doc.bodySystemId,
+      simTimeSec
+    ),
+  });
   const body: CelestialBody = getBody(doc.primaryBodyId);
 
   const baselineGhostSegment = editingBaselineGhost
@@ -151,7 +167,7 @@ export function computeDerivedView(
     );
     const stale = parsed.ok ? isTleStale(parsed.record.epochSec, simTimeSec) : false;
 
-    return {
+    return attachOps({
       currentState,
       activeBodyId: currentState.bodyId,
       elements,
@@ -172,7 +188,7 @@ export function computeDerivedView(
       isTleStale: stale,
       j2Rates: null,
       cr3bpDiagnostics: null,
-    };
+    });
   }
 
   // 2. Hierarchical Patched Conics Mode (M4b)
@@ -191,7 +207,7 @@ export function computeDerivedView(
     const isImpactedNow = norm(prop.state.r) <= activeBody.radius;
     const hasFutureImpact = chain.segments.some((s) => s.truncatedReason === 'impact');
 
-    return {
+    return attachOps({
       currentState: prop.state,
       activeBodyId: prop.state.bodyId,
       elements,
@@ -212,7 +228,7 @@ export function computeDerivedView(
       isTleStale: false,
       j2Rates: null,
       cr3bpDiagnostics: null,
-    };
+    });
   }
 
   // 3. Numerical CR3BP / General N-Body Mode (RK45 & 4th-Order Yoshida Symplectic — M4c)
@@ -236,7 +252,7 @@ export function computeDerivedView(
         ? computeCr3bpDiagnostics(currentState, seg)
         : null;
 
-    return {
+    return attachOps({
       currentState,
       activeBodyId: currentState.bodyId,
       elements,
@@ -257,7 +273,7 @@ export function computeDerivedView(
       isTleStale: false,
       j2Rates: null,
       cr3bpDiagnostics,
-    };
+    });
   }
 
   // 4. Numerical J2 RK45 Mode (Worker-cached multi-orbit trajectory)
@@ -275,7 +291,7 @@ export function computeDerivedView(
         { maxSteps: 6000, maxSamples: 400 }
       );
 
-    return {
+    return attachOps({
       currentState,
       activeBodyId: currentState.bodyId,
       elements,
@@ -298,7 +314,7 @@ export function computeDerivedView(
         ? { raanDotDegPerDay: rates.raanDotDegPerDay, argpDotDegPerDay: rates.argpDotDegPerDay }
         : null,
       cr3bpDiagnostics: null,
-    };
+    });
   }
 
   // 4. Analytical Two-Body Keplerian + Chronological Maneuver Ledger
@@ -356,7 +372,7 @@ export function computeDerivedView(
   const isImpactedNow = norm(currentState.r) <= body.radius;
   const hasFutureImpact = activeSegment.elements.periapsisRadius <= body.radius;
 
-  return {
+  return attachOps({
     currentState,
     activeBodyId: currentState.bodyId,
     elements,
@@ -377,5 +393,5 @@ export function computeDerivedView(
     isTleStale: false,
     j2Rates: null,
     cr3bpDiagnostics: null,
-  };
+  });
 }
