@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Pin, Trash2 } from 'lucide-react';
+import { Pin, Trash2, ArrowRightLeft, AlertTriangle } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import { computeDerivedView } from '../../state/selectors';
 import { DEG_TO_RAD, getBody, RAD_TO_DEG } from '../../physics/constants/bodies';
@@ -10,6 +10,7 @@ export const CoePanel: React.FC = () => {
   const doc = useTrajectoryStore((s) => s.doc);
   const simTimeSec = useTrajectoryStore((s) => s.viewport.simTimeSec);
   const baselineGhost = useTrajectoryStore((s) => s.viewport.editingBaselineGhost);
+  const numericalCache = useTrajectoryStore((s) => s.viewport.numericalSegmentCache);
   const nuClampedNotice = useTrajectoryStore((s) => s.viewport.nuClampedNotice);
   const beginTransaction = useTrajectoryStore((s) => s.beginTransaction);
   const commitTransaction = useTrajectoryStore((s) => s.commitTransaction);
@@ -17,15 +18,16 @@ export const CoePanel: React.FC = () => {
   const setHoveredElement = useTrajectoryStore((s) => s.setHoveredElement);
 
   const view = useMemo(
-    () => computeDerivedView(doc, simTimeSec, baselineGhost),
-    [doc, simTimeSec, baselineGhost]
+    () => computeDerivedView(doc, simTimeSec, baselineGhost, numericalCache),
+    [doc, simTimeSec, baselineGhost, numericalCache]
   );
 
   const body = getBody(doc.primaryBodyId);
   const coe = view.elements;
   const locks = doc.meta.locks;
+  const isSgp4ReadOnly = doc.physicsModelId === 'sgp4';
   const isLocked = (k: 'a' | 'e' | 'i' | 'raan' | 'argp' | 'nu') =>
-    locks.includes('coe.all') || locks.includes(`coe.${k}`);
+    isSgp4ReadOnly || locks.includes('coe.all') || locks.includes(`coe.${k}`);
 
   const isOpen = coe.conicType === 'parabolic' || coe.conicType === 'hyperbolic';
   const aKm = coe.semiMajorAxis / 1000;
@@ -71,6 +73,45 @@ export const CoePanel: React.FC = () => {
       </div>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+        {/* SGP4 Read-Only Notice & Convert Action (ADR-10) */}
+        {isSgp4ReadOnly && (
+          <div
+            data-testid="sgp4-readonly-banner"
+            className="space-y-2 rounded-lg border p-2.5 text-xs"
+            style={{
+              borderColor: view.isTleStale ? 'var(--accent-danger)' : 'var(--accent-warning)',
+              background: 'color-mix(in srgb, var(--accent-warning) 10%, var(--surface-elevated))',
+            }}
+          >
+            <div className="flex items-start gap-1.5 font-semibold" style={{ color: 'var(--accent-warning)' }}>
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                {view.isTleStale
+                  ? 'SGP4 Mode — Stale TLE (> 14 days from epoch)'
+                  : 'SGP4 TLE Mode (Mean Elements — Read-Only)'}
+              </span>
+            </div>
+            <p className="text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+              Showing instantaneous osculating COEs from Vallado SGP4. Convert this snapshot to edit elements or plan maneuvers:
+            </p>
+            <button
+              type="button"
+              data-testid="coe-convert-sgp4-btn"
+              onClick={() =>
+                dispatch({ type: 'CONVERT_SGP4_TO_SANDBOX', targetModel: 'keplerian' })
+              }
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-md py-1.5 text-[11px] font-semibold"
+              style={{
+                background: 'var(--accent-primary)',
+                color: '#070b14',
+              }}
+            >
+              <ArrowRightLeft className="h-3.5 w-3.5" />
+              Convert Snapshot to Sandbox Orbit
+            </button>
+          </div>
+        )}
+
         {/* 1. Semi-Major Axis (closed) OR Periapsis Radius (open e >= 1) */}
         {!isOpen ? (
           <NumericSlider

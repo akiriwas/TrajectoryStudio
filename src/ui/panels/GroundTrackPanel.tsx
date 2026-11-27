@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Globe, X } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
+import { computeCurrentState } from '../../state/selectors';
 import { getBody } from '../../physics/constants/bodies';
 import { computeGroundTrackSeries } from '../../physics/groundtrack/projection';
 import { renderGroundTrackCanvas } from '../../renderer/groundtrack/GroundTrackRenderer';
@@ -11,6 +12,7 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const doc = useTrajectoryStore((s) => s.doc);
   const simTimeSec = useTrajectoryStore((s) => s.viewport.simTimeSec);
+  const numericalCache = useTrajectoryStore((s) => s.viewport.numericalSegmentCache);
   const theme = useTrajectoryStore((s) => s.viewport.theme);
   const futureOrbits = useTrajectoryStore((s) => s.viewport.groundTrackFutureOrbits);
   const cameraFrame = useTrajectoryStore((s) => s.viewport.cameraFrame);
@@ -22,12 +24,18 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
 
   const activeTrack = useMemo(() => {
     if (isDisabledForBody) return null;
-    return computeGroundTrackSeries(doc.initialState, doc.maneuverLedger, simTimeSec, body, {
+    // For SGP4 / J2, compute instantaneous osculating seed at simTimeSec so ground track stays synchronized at 60 FPS
+    const seedState =
+      doc.physicsModelId === 'sgp4' || doc.physicsModelId === 'j2_rk45'
+        ? computeCurrentState(doc, simTimeSec, numericalCache)
+        : doc.initialState;
+    const ledger = doc.physicsModelId === 'keplerian' ? doc.maneuverLedger : [];
+    return computeGroundTrackSeries(seedState, ledger, simTimeSec, body, {
       futureOrbits,
       pastFraction: 0.3,
       samplesPerOrbit: 140,
     });
-  }, [doc.initialState, doc.maneuverLedger, simTimeSec, body, futureOrbits, isDisabledForBody]);
+  }, [doc, simTimeSec, numericalCache, body, futureOrbits, isDisabledForBody]);
 
   const ghostTracks = useMemo(() => {
     if (isDisabledForBody) return [];

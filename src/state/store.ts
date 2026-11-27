@@ -6,6 +6,8 @@ import {
 } from '../physics/constants/bodies';
 import { editSingleOrbitalElement, elementsToStateVector } from '../physics/kepler/coe';
 import { evaluateManeuverChain, propagateWithLedger } from '../physics/maneuvers/ledger';
+import { parseTleText } from '../physics/validation/tleParser';
+import { propagateSgp4State } from '../physics/propagators/sgp4Adapter';
 import { PhysicsIntegrityError } from '../physics/validation/sanitize';
 import { computeCurrentState } from './selectors';
 import type {
@@ -20,7 +22,7 @@ import type {
   StructuredAppError,
 } from './types';
 import { norm } from '../physics/math/vec3';
-import type { EditableCoeField, ManeuverNode, Vec3 } from '../physics/types';
+import type { EditableCoeField, ManeuverNode, TrajectorySegment, Vec3 } from '../physics/types';
 
 const MAX_UNDO_HISTORY = 50;
 const MAX_PINNED_GHOSTS = 5;
@@ -124,6 +126,8 @@ export interface TrajectoryStoreState {
   setHoveredElement: (el: CoeHighlightKey | null) => void;
   setActiveBurnAxis: (axis: BurnAxisKey | null) => void;
   setActiveDrawer: (drawer: RuntimeViewportState['activeDrawer']) => void;
+  setNumericalCache: (cacheKey: string | null, segment: TrajectorySegment | null) => void;
+  setWorkerPropagating: (propagating: boolean) => void;
   markLessonCompleted: (lessonId: string) => void;
   pushExternalError: (err: StructuredAppError) => void;
   setTheme: (theme: 'dark' | 'light') => void;
@@ -225,6 +229,8 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
         activeElement: null,
         activeBurnAxis: null,
         editingBaselineGhost: null,
+        numericalSegmentCache: null,
+        numericalCacheKey: null,
         isWorkerPropagating: false,
         theme: 'dark',
         presentationMode: false,
@@ -366,6 +372,16 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
         try {
           switch (command.type) {
             case 'EDIT_COE': {
+              if (doc.physicsModelId === 'sgp4') {
+                pushError(
+                  makeError(
+                    'model_limitation',
+                    'SGP4_READ_ONLY',
+                    'TLE/SGP4 orbits are read-only mean elements. Click "Convert Snapshot to Sandbox Orbit" to edit COEs.'
+                  )
+                );
+                return false;
+              }
               if (isCoeFieldLocked(doc.meta.locks, command.field)) {
                 pushError(
                   makeError(
@@ -378,7 +394,11 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
               }
 
               const body = getBody(doc.primaryBodyId);
-              const current = computeCurrentState(doc, viewport.simTimeSec);
+              const current = computeCurrentState(
+                doc,
+                viewport.simTimeSec,
+                viewport.numericalSegmentCache
+              );
               const edited = editSingleOrbitalElement(
                 current,
                 doc.editorNominalAngles,
@@ -708,6 +728,88 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
               return true;
             }
 
+            case 'SWITCH_PHYSICS_MODEL': {
+              if (doc.meta.locks.includes('physics.switch')) {
+                pushError(
+                  makeError('user_input', 'CONTROL_LOCKED', 'Switching physics model is locked by this scenario.')
+                );
+                return false;
+              }
+              if (command.modelId === doc.physicsModelId) return true;
+              if (command.modelId === 'sgp4' && !doc.tleRecord) {
+                pushError(
+                  makeError(
+                    'model_limitation',
+                    'SGP4_REQUIRES_TLE',
+                    'SGP4 requires a NORAD TLE record. Import a TLE or load the ISS preset first.'
+                  )
+                );
+                return false;
+              }
+              // Phase 1.5 §3.1: Preserve instantaneous osculating (r, v) at simTimeSec as new initialState
+              const snap = computeCurrentState(doc, viewport.simTimeSec, viewport.numericalSegmentCache);
+              applyDocumentMutation({
+                ...doc,
+                physicsModelId: command.modelId,
+                initialState: snap,
+                maneuverLedger: command.modelId === 'keplerian' ? doc.maneuverLedger : [],
+              });
+              return true;
+            }
+
+            case 'IMPORT_TLE': {
+              const parsed = parseTleText(command.tleText);
+              if (!parsed.ok) {
+                pushError(makeError(parsed.error.errorClass, parsed.error.code, parsed.error.message));
+                return false;
+              }
+              const tleRec = {
+                name: parsed.record.name,
+                line1: parsed.record.line1,
+                line2: parsed.record.line2,
+              };
+              const initSt = propagateSgp4State(tleRec, parsed.record.epochSec);
+              const nextDoc: SimulationDocument = {
+                schemaVersion: 1,
+                meta: {
+                  id: `tle-${parsed.record.catalogNumber}`,
+                  title: `${parsed.record.name} (NORAD ${parsed.record.catalogNumber} · SGP4)`,
+                  instructions:
+                    'Propagated via Vallado SGP4 from imported TLE mean elements. Click "Convert Snapshot to Sandbox Orbit" to edit COEs or plan maneuvers.',
+                  mode: 'advanced',
+                  locks: [],
+                },
+                scenarioEpochSec: parsed.record.epochSec,
+                bodySystemId: 'earth_only',
+                primaryBodyId: 'earth',
+                physicsModelId: 'sgp4',
+                initialState: initSt,
+                tleRecord: tleRec,
+                maneuverLedger: [],
+                pinnedGhosts: [],
+                editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+              };
+              return get().dispatch({ type: 'LOAD_DOCUMENT', doc: nextDoc, resetTime: true });
+            }
+
+            case 'CONVERT_SGP4_TO_SANDBOX': {
+              if (doc.physicsModelId !== 'sgp4' || !doc.tleRecord) return false;
+              const snap = propagateSgp4State(doc.tleRecord, viewport.simTimeSec);
+              const targetModel = command.targetModel ?? 'keplerian';
+              applyDocumentMutation({
+                ...doc,
+                meta: {
+                  ...doc.meta,
+                  title: `${doc.tleRecord.name} (Editable Sandbox Snapshot)`,
+                  instructions: undefined,
+                },
+                physicsModelId: targetModel,
+                initialState: snap,
+                tleRecord: undefined,
+              });
+              return true;
+            }
+
             case 'SET_LOCKS': {
               applyDocumentMutation({
                 ...doc,
@@ -813,7 +915,11 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
 
         try {
           const body = getBody(state.doc.primaryBodyId);
-          const nextSt = computeCurrentState(state.doc, nextTime);
+          const nextSt = computeCurrentState(
+            state.doc,
+            nextTime,
+            state.viewport.numericalSegmentCache
+          );
           if (norm(nextSt.r) <= body.radius) {
             set((s) => ({
               viewport: {
@@ -900,6 +1006,24 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
 
       setActiveDrawer(drawer) {
         set((s) => ({ viewport: { ...s.viewport, activeDrawer: drawer } }));
+      },
+
+      setNumericalCache(cacheKey, segment) {
+        set((s) => ({
+          viewport: {
+            ...s.viewport,
+            numericalCacheKey: cacheKey,
+            numericalSegmentCache: segment,
+          },
+        }));
+      },
+
+      setWorkerPropagating(propagating) {
+        set((s) =>
+          s.viewport.isWorkerPropagating === propagating
+            ? s
+            : { viewport: { ...s.viewport, isWorkerPropagating: propagating } }
+        );
       },
 
       markLessonCompleted(lessonId) {

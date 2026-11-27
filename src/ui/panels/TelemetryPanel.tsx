@@ -104,13 +104,14 @@ export const TelemetryPanel: React.FC = () => {
   const doc = useTrajectoryStore((s) => s.doc);
   const simTimeSec = useTrajectoryStore((s) => s.viewport.simTimeSec);
   const baselineGhost = useTrajectoryStore((s) => s.viewport.editingBaselineGhost);
+  const numericalCache = useTrajectoryStore((s) => s.viewport.numericalSegmentCache);
   const hovered = useTrajectoryStore((s) => s.viewport.hoveredElement);
   const active = useTrajectoryStore((s) => s.viewport.activeElement);
   const activeBurnAxis = useTrajectoryStore((s) => s.viewport.activeBurnAxis);
 
   const view = useMemo(
-    () => computeDerivedView(doc, simTimeSec, baselineGhost),
-    [doc, simTimeSec, baselineGhost]
+    () => computeDerivedView(doc, simTimeSec, baselineGhost, numericalCache),
+    [doc, simTimeSec, baselineGhost, numericalCache]
   );
 
   const body = getBody(doc.primaryBodyId);
@@ -272,6 +273,40 @@ export const TelemetryPanel: React.FC = () => {
               </p>
             </div>
           </div>
+        )}
+
+        {/* J2 Oblateness Precession Readout (M4a Advanced Mode) */}
+        {view.j2Rates && (
+          <section
+            data-testid="j2-precession-card"
+            className="rounded-lg border p-2.5 text-xs"
+            style={{
+              borderColor: 'var(--accent-warning)',
+              background: 'color-mix(in srgb, var(--accent-warning) 10%, var(--surface-elevated))',
+            }}
+          >
+            <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-warning)' }}>
+              J₂ Oblateness Secular Precession
+            </div>
+            <dl className="grid grid-cols-2 gap-1.5 text-[11px]">
+              <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Nodal Drift (Ω̇)
+                </dt>
+                <dd className="tabular-nums font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {formatSigned(view.j2Rates.raanDotDegPerDay, 3, '°/day')}
+                </dd>
+              </div>
+              <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Apsidal Drift (ω̇)
+                </dt>
+                <dd className="tabular-nums font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {formatSigned(view.j2Rates.argpDotDegPerDay, 3, '°/day')}
+                </dd>
+              </div>
+            </dl>
+          </section>
         )}
 
         {/* Comparison Deltas Card (Post-Burn or Ghost) */}
