@@ -108,13 +108,14 @@ describe('M3 Scenario Schema v1, URL Sharing Codec & Startup Precedence', () => 
   });
 });
 
-describe('M3 All 7 Guided Interactive Lessons — Start Unsolved & Pass When Physically Solved', () => {
-  it('loads all 7 lessons cleanly in unsolved state', () => {
-    expect(GUIDED_LESSONS.length).toBe(7);
+describe('All 10 Guided Interactive Lessons (Core L1–L7 & Advanced L8–L10) — Start Unsolved & Pass When Physically Solved', () => {
+  it('loads all 10 lessons cleanly in unsolved state', () => {
+    expect(GUIDED_LESSONS.length).toBe(10);
     for (const lesson of GUIDED_LESSONS) {
       const doc = lesson.createDocument();
-      const view = computeDerivedView(doc, 0, null);
-      const evalRes = lesson.evaluate(view, doc, EARTH);
+      const view = computeDerivedView(doc, doc.initialState.epochSec, null);
+      const body = CELESTIAL_BODIES[view.activeBodyId];
+      const evalRes = lesson.evaluate(view, doc, body);
       expect(evalRes.allPassed).toBe(false);
     }
   });
@@ -180,5 +181,56 @@ describe('M3 All 7 Guided Interactive Lessons — Start Unsolved & Pass When Phy
     const ev = lesson7.evaluate(view, store.getState().doc, EARTH);
     expect(ev.allPassed).toBe(true);
     expect(view.closestApproach!.distanceMeters).toBeLessThan(1000);
+  });
+
+  it('Lesson 8 (Sun-Synchronous J2 Precession) passes when tilted to retrograde 98.2 deg', () => {
+    const lesson8 = GUIDED_LESSONS[7]!;
+    const store = createTrajectoryStore(lesson8.createDocument());
+
+    const ok = store.getState().dispatch({
+      type: 'EDIT_COE',
+      field: 'i',
+      value: 98.2 * DEG_TO_RAD,
+    });
+    expect(ok).toBe(true);
+
+    const view = computeDerivedView(store.getState().doc, 0, null);
+    const ev = lesson8.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+    expect(view.j2Rates!.raanDotDegPerDay).toBeCloseTo(0.986, 1);
+  });
+
+  it('Lesson 9 (Lunar Gravity-Assist Flyby) passes with +110 m/s Prograde MCC burn', () => {
+    const lesson9 = GUIDED_LESSONS[8]!;
+    const doc0 = lesson9.createDocument();
+    const store = createTrajectoryStore(doc0);
+    const mccId = doc0.maneuverLedger[0]!.id;
+
+    store.getState().dispatch({
+      type: 'UPDATE_MANEUVER_NODE',
+      id: mccId,
+      dvVnb: [110, 0, 0],
+    });
+
+    const view = computeDerivedView(store.getState().doc, doc0.initialState.epochSec, null);
+    const ev = lesson9.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+  });
+
+  it('Lesson 10 (Interplanetary Mars Slingshot) passes with +75 m/s Prograde DSM burn', () => {
+    const lesson10 = GUIDED_LESSONS[9]!;
+    const doc0 = lesson10.createDocument();
+    const store = createTrajectoryStore(doc0);
+    const dsmId = doc0.maneuverLedger[0]!.id;
+
+    store.getState().dispatch({
+      type: 'UPDATE_MANEUVER_NODE',
+      id: dsmId,
+      dvVnb: [75, 0, 0],
+    });
+
+    const view = computeDerivedView(store.getState().doc, doc0.initialState.epochSec, null);
+    const ev = lesson10.evaluate(view, store.getState().doc, CELESTIAL_BODIES.sun);
+    expect(ev.allPassed).toBe(true);
   });
 });

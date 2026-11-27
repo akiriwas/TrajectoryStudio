@@ -241,6 +241,18 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
     await page.getByTestId('jump-flyby-mars').click();
     await expect(page.getByTestId('active-soi-badge')).toHaveText('Mars SOI');
 
+    // 5. Launch Advanced Lesson 9 (Lunar Gravity-Assist Flyby) & solve with +110 m/s Prograde MCC
+    await page.getByTestId('btn-lessons').click();
+    await expect(page.getByTestId('launch-lesson-9-lunar-gravity-assist')).toBeVisible();
+    await page.getByTestId('launch-lesson-9-lunar-gravity-assist').click();
+    await expect(page.getByTestId('active-lesson-card')).toContainText('Lunar Gravity-Assist Flyby');
+    await page.getByRole('tab', { name: /Maneuvers/i }).click();
+    const proInput = page.getByLabel('Prograde numeric value (m/s)');
+    await proInput.click();
+    await proInput.fill('110');
+    await proInput.press('Enter');
+    await expect(page.getByTestId('lesson-complete-banner')).toBeVisible();
+
     expect(consoleErrors).toEqual([]);
   });
 });

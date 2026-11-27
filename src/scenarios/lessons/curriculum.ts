@@ -6,6 +6,9 @@ import type {
 } from '../../state/types';
 import { CELESTIAL_BODIES, DEG_TO_RAD, RAD_TO_DEG } from '../../physics/constants/bodies';
 import { elementsToStateVector } from '../../physics/kepler/coe';
+import { propagateUniversal } from '../../physics/kepler/universal';
+import { applyImpulsiveBurn } from '../../physics/frames/vnb';
+import { buildTargetedFlybyInitialState } from '../../physics/ephemeris/encounters';
 
 export interface LessonCriterion {
   readonly id: string;
@@ -24,7 +27,7 @@ export interface LessonDefinition {
   readonly id: string;
   readonly number: number;
   readonly title: string;
-  readonly difficulty: 'Beginner' | 'Intermediate';
+  readonly difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
   readonly summary: string;
   readonly steps: readonly string[];
   readonly hints: readonly string[];
@@ -33,6 +36,8 @@ export interface LessonDefinition {
     readonly groundTrackOpen?: boolean;
     readonly overlayPreset?: 'full' | 'minimal';
     readonly cameraPreset?: CameraPresetId;
+    readonly recommendedTimeWarp?: number;
+    readonly selectFirstNode?: boolean;
   };
   createDocument(): SimulationDocument;
   evaluate(view: DerivedSimulationView, doc: SimulationDocument, body: CelestialBody): LessonEvaluation;
@@ -635,6 +640,329 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
           targetText: '≥ 1 Burn Node',
           currentText: `${view.evaluatedNodes.length} node(s)`,
           passed: view.evaluatedNodes.length >= 1 && view.totalDvMps > 10,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 8 (Advanced): Sun-Synchronous Orbit (J2 Nodal Precession)
+  {
+    id: 'lesson-8-sso-j2',
+    number: 8,
+    title: 'Sun-Synchronous Orbit (J₂ Precession)',
+    difficulty: 'Advanced',
+    summary: 'Harness Earth’s equatorial bulge (J₂) to precess your orbital plane eastward by exactly +0.986°/day (360°/year).',
+    steps: [
+      'You are in a 700 km circular LEO under numerical J₂ RK45 gravity, starting prograde at i = 70° (notice Ω̇ is negative — drifting westward!).',
+      'Slowly drag Inclination (i) past 90° (polar, where Ω̇ = 0°/day) into a retrograde tilt so J₂ pushes the Line of Nodes eastward.',
+      'Fine-tune Inclination until Nodal Drift (Ω̇) matches Earth’s solar rate: +0.986 ± 0.060 °/day!',
+    ],
+    hints: [
+      'Because Ω̇ ∝ −cos(i), prograde orbits (i < 90°) drift westward (Ω̇ < 0), polar orbits (i = 90°) have zero drift, and retrograde orbits (i > 90°) drift eastward (Ω̇ > 0)!',
+      'At 700 km altitude (a = 7,078 km), Earth’s exact Sun-Synchronous inclination is i ≈ 98.2°.',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 20_000,
+    },
+    createDocument() {
+      const initialState = elementsToStateVector(
+        {
+          semiMajorAxis: EARTH.radius + 700_000,
+          eccentricity: 0.001,
+          inclination: 70 * DEG_TO_RAD,
+          raan: 35 * DEG_TO_RAD,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-8-sso-j2',
+          title: 'Lesson 8: Sun-Synchronous Orbit (J₂)',
+          instructions:
+            'Tune Inclination (i) under numerical J₂ gravity until your orbital plane precesses eastward at Earth’s Sun-Synchronous rate (+0.986°/day).',
+          mode: 'advanced',
+          locks: ['coe.e', 'coe.raan', 'coe.argp', 'maneuvers.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-8-sso-j2',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'j2_rk45',
+        initialState,
+        maneuverLedger: [],
+        pinnedGhosts: [
+          {
+            id: 'l8-kepler-ref',
+            label: 'Initial Orbit (70°)',
+            state: initialState,
+            physicsModelId: 'keplerian',
+          },
+        ],
+        editorNominalAngles: { raan: 35 * DEG_TO_RAD, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view, _doc, body) {
+      const coe = view.elements;
+      const iDeg = coe.inclination * RAD_TO_DEG;
+      const peAltKm = (coe.periapsisRadius - body.radius) / 1000;
+      const raanDot = view.j2Rates?.raanDotDegPerDay ?? 0;
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'retro',
+          label: 'Retrograde Tilt (i > 90°)',
+          targetText: '90° < i < 115°',
+          currentText: `${iDeg.toFixed(2)}°`,
+          passed: iDeg > 90 && iDeg < 115,
+        },
+        {
+          id: 'omegaDot',
+          label: 'Sun-Sync Nodal Drift (Ω̇)',
+          targetText: '+0.986 ± 0.060 °/day',
+          currentText: `${raanDot >= 0 ? '+' : ''}${raanDot.toFixed(3)} °/day`,
+          passed: view.j2Rates !== null && Math.abs(raanDot - 0.9856) <= 0.06,
+        },
+        {
+          id: 'safe',
+          label: 'Safe LEO Altitude',
+          targetText: 'Pe Alt ≥ 300 km',
+          currentText: `${Math.round(peAltKm)} km`,
+          passed: peAltKm >= 300,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 9 (Advanced): Lunar Gravity-Assist Flyby (Earth-Moon Patched Conics)
+  {
+    id: 'lesson-9-lunar-gravity-assist',
+    number: 9,
+    title: 'Lunar Gravity-Assist Flyby (Patched Conics)',
+    difficulty: 'Advanced',
+    summary: 'Execute a precision mid-course correction burn to dive into the Moon’s SOI and harness a free lunar slingshot!',
+    steps: [
+      'A pre-placed Mid-Course Correction (MCC) node is waiting on your outbound leg—your current trajectory misses the Moon’s SOI.',
+      'Open the Maneuvers tab (or drag the green Prograde handle in 3D) and adjust Prograde Δv until an emerald Moon SOI encounter appears!',
+      'Steer the flyby to a clean periapsis (500–8,000 km alt above Moon) with Turning Angle δ ≥ 40° using ≤ 200 m/s Δv.',
+    ],
+    hints: [
+      'Because this burn happens days before arrival, a tiny ~50–150 m/s Prograde adjustment shifts your lunar arrival by tens of thousands of kilometers!',
+      'Try Prograde ≈ +110 m/s on the MCC node—then click "Inspect Flyby" on the right panel to zoom straight into the Moon’s SOI!',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 20_000,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      // Exact backward-constructed optimal lunar flyby, then perturbed by -110 m/s Prograde at MCC epoch!
+      const optimalStart = buildTargetedFlybyInitialState({
+        systemId: 'earth_moon',
+        targetBodyId: 'moon',
+        periapsisEpochSec: 4.5 * 86_400,
+        periapsisAltitudeMeters: 4_500_000,
+        vInfinityMps: 1_050,
+        trailingSide: -1,
+        leadTimeSec: 3.5 * 86_400,
+      });
+      const mccEpoch = optimalStart.epochSec + 1.0 * 86_400;
+      const stateAtMccOptimal = propagateUniversal(
+        optimalStart,
+        mccEpoch - optimalStart.epochSec,
+        EARTH.mu
+      );
+      const stateAtMccOffCourse = applyImpulsiveBurn(stateAtMccOptimal, [-110, 0, 0]);
+      const offCourseStart = propagateUniversal(
+        stateAtMccOffCourse,
+        optimalStart.epochSec - mccEpoch,
+        EARTH.mu
+      );
+
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-9-lunar-gravity-assist',
+          title: 'Lesson 9: Lunar Gravity-Assist Flyby',
+          instructions:
+            'Tune the Mid-Course Correction (MCC) burn to enter the Moon’s SOI and achieve a hyperbolic turning angle δ ≥ 40° without crashing!',
+          mode: 'advanced',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-9-lunar-gravity-assist',
+        },
+        scenarioEpochSec: offCourseStart.epochSec,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: offCourseStart,
+        maneuverLedger: [
+          {
+            id: 'l9-mcc-node',
+            burnEpochSec: mccEpoch,
+            dvVnb: [0, 0, 0],
+            label: 'Lunar MCC',
+          },
+        ],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view) {
+      const moonFlyby = view.flybys.find((f) => f.bodyId === 'moon') ?? null;
+      const peAltKm = moonFlyby ? moonFlyby.periapsisAltKm : Number.NaN;
+      const turnDeg = moonFlyby ? moonFlyby.turningAngleDeg : 0;
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'soi',
+          label: 'Intercept Moon SOI',
+          targetText: 'Moon Flyby Detected',
+          currentText: moonFlyby ? 'Moon SOI Intercepted' : 'No Moon Encounter',
+          passed: moonFlyby !== null,
+        },
+        {
+          id: 'pe',
+          label: 'Safe Lunar Flyby Altitude',
+          targetText: '500 – 8,000 km',
+          currentText: Number.isFinite(peAltKm) ? `${Math.round(peAltKm).toLocaleString()} km` : '—',
+          passed: moonFlyby !== null && peAltKm >= 500 && peAltKm <= 8000 && !view.hasFutureImpact,
+        },
+        {
+          id: 'turn',
+          label: 'Hyperbolic Turning Angle (δ)',
+          targetText: '≥ 40.0°',
+          currentText: `${turnDeg.toFixed(1)}°`,
+          passed: turnDeg >= 40,
+        },
+        {
+          id: 'dv',
+          label: 'MCC Fuel Budget',
+          targetText: '≤ 200 m/s',
+          currentText: `${view.totalDvMps.toFixed(0)} m/s`,
+          passed: view.totalDvMps > 5 && view.totalDvMps <= 200,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 10 (Advanced): Interplanetary Trajectory Correction (Solar System Ecliptic J2000)
+  {
+    id: 'lesson-10-mars-slingshot',
+    number: 10,
+    title: 'Interplanetary Slingshot (Earth → Mars)',
+    difficulty: 'Advanced',
+    summary: 'Spend a tiny deep-space correction burn weeks ahead of arrival to harvest > 2 km/s of free gravity-assist Δv at Mars!',
+    steps: [
+      'You are cruising in Heliocentric Ecliptic J2000 space toward Mars, but a small trajectory error causes you to miss Mars’s SOI.',
+      'Select the pre-placed Deep Space Maneuver (DSM) node and dial in Prograde Δv (≤ 150 m/s) to aim straight into Mars’s SOI!',
+      'Achieve a safe Mars hyperbolic flyby (500–12,000 km alt) delivering Gravity Assist Δv ≥ 1.80 km/s—over 20× the fuel you spent!',
+    ],
+    hints: [
+      'Interplanetary leverage: a tiny ~75 m/s burn 100 days before arrival shifts your Mars flyby by millions of kilometers!',
+      'Dial Prograde ≈ +75 m/s on the Mars DSM node, then click "Inspect Flyby" to watch Mars’s 25.2° tilted globe bend your path!',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 500_000,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      const sun = CELESTIAL_BODIES.sun;
+      const optimalStart = buildTargetedFlybyInitialState({
+        systemId: 'solar_system',
+        targetBodyId: 'mars',
+        periapsisEpochSec: 210 * 86_400,
+        periapsisAltitudeMeters: 4_000_000,
+        vInfinityMps: 3_200,
+        trailingSide: -1,
+        leadTimeSec: 180 * 86_400,
+      });
+      const dsmEpoch = optimalStart.epochSec + 80 * 86_400;
+      const stateAtDsmOptimal = propagateUniversal(
+        optimalStart,
+        dsmEpoch - optimalStart.epochSec,
+        sun.mu
+      );
+      const stateAtDsmOffCourse = applyImpulsiveBurn(stateAtDsmOptimal, [-75, 0, 0]);
+      const offCourseStart = propagateUniversal(
+        stateAtDsmOffCourse,
+        optimalStart.epochSec - dsmEpoch,
+        sun.mu
+      );
+
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-10-mars-slingshot',
+          title: 'Lesson 10: Interplanetary Mars Slingshot',
+          instructions:
+            'Use the Deep Space Maneuver (DSM) burn (≤ 150 m/s) to intercept Mars’s SOI and harvest ≥ 1.80 km/s of free gravity-assist Δv!',
+          mode: 'advanced',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-10-mars-slingshot',
+        },
+        scenarioEpochSec: offCourseStart.epochSec,
+        bodySystemId: 'solar_system',
+        primaryBodyId: 'sun',
+        physicsModelId: 'patched_conics',
+        initialState: offCourseStart,
+        maneuverLedger: [
+          {
+            id: 'l10-dsm-node',
+            burnEpochSec: dsmEpoch,
+            dvVnb: [0, 0, 0],
+            label: 'Mars DSM',
+          },
+        ],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view) {
+      const marsFlyby = view.flybys.find((f) => f.bodyId === 'mars') ?? null;
+      const peAltKm = marsFlyby ? marsFlyby.periapsisAltKm : Number.NaN;
+      const assistKms =
+        marsFlyby && marsFlyby.deltaVAssistMps !== null ? marsFlyby.deltaVAssistMps / 1000 : 0;
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'soi',
+          label: 'Intercept Mars SOI',
+          targetText: 'Mars Flyby Detected',
+          currentText: marsFlyby ? 'Mars SOI Intercepted' : 'No Mars Encounter',
+          passed: marsFlyby !== null,
+        },
+        {
+          id: 'pe',
+          label: 'Safe Mars Flyby Altitude',
+          targetText: '500 – 12,000 km',
+          currentText: Number.isFinite(peAltKm) ? `${Math.round(peAltKm).toLocaleString()} km` : '—',
+          passed: marsFlyby !== null && peAltKm >= 500 && peAltKm <= 12000 && !view.hasFutureImpact,
+        },
+        {
+          id: 'assist',
+          label: 'Free Gravity-Assist Δv',
+          targetText: '≥ 1.80 km/s',
+          currentText: `${assistKms.toFixed(2)} km/s`,
+          passed: assistKms >= 1.8,
+        },
+        {
+          id: 'dv',
+          label: 'DSM Fuel Budget',
+          targetText: '≤ 150 m/s',
+          currentText: `${view.totalDvMps.toFixed(0)} m/s`,
+          passed: view.totalDvMps > 5 && view.totalDvMps <= 150,
         },
       ];
       return { criteria, allPassed: criteria.every((c) => c.passed) };

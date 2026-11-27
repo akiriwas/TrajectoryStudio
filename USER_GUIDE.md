@@ -105,7 +105,7 @@ When a node is selected, its 6 orthogonal **VNB (KSP)** handles appear in 3D spa
 ## 6. Guided Lessons, Educator Builder & Stateless Sharing
 
 ### Guided Interactive Lessons (`Lessons` Button)
-TrajectoryStudio includes **7 progressive, hands-on lessons** with live tolerance validation, progressive hints, and local progress persistence:
+TrajectoryStudio includes **10 progressive, hands-on lessons** (7 Core Beginner/Intermediate + 3 Advanced Mode challenges) with live tolerance validation, progressive hints, and local progress persistence:
 1. **Shape & Size ($a, e$)** — Stretch a circle into a target ellipse.
 2. **Tilting & Twisting in 3D ($i, \Omega, \omega$)** — Orient an orbital plane in 3D space.
 3. **Your First Burn: Circularize!** — Use a Prograde maneuver node at Apoapsis.
@@ -113,6 +113,9 @@ TrajectoryStudio includes **7 progressive, hands-on lessons** with live toleranc
 5. **Why Plane Changes Are Expensive** — Compare Periapsis vs. Apoapsis Normal burns.
 6. **Ground Tracks: Park Over One Longitude (GEO)** — Collapse a sinusoidal ground track into a figure-8 and then a stationary dot.
 7. **Phasing & Orbital Rendezvous** — Burn Retrograde to drop into a faster phasing orbit and intercept a **live moving target spacecraft**.
+8. **Sun-Synchronous Orbit ($J_2$ Precession)** *(Advanced)* — Tilt a 700 km LEO retrograde under numerical $J_2$ RK45 gravity until nodal drift $\dot{\Omega}$ hits $+0.986^\circ/\text{day}$ ($360^\circ/\text{year}$).
+9. **Lunar Gravity-Assist Flyby (Patched Conics)** *(Advanced)* — Tune a mid-course correction burn in Earth–Moon space to dive into the Moon's SOI for a $\ge 40^\circ$ hyperbolic slingshot.
+10. **Interplanetary Slingshot (Earth $\rightarrow$ Mars)** *(Advanced)* — Use a tiny deep-space correction burn ($\le 150\text{ m/s}$) in Heliocentric Ecliptic J2000 to harvest $\ge 1.80\text{ km/s}$ of free gravity-assist $\Delta v$ at Mars.
 
 *(Lessons never override your Dark/Light theme or reduced-motion preferences; clicking **Exit** unlocks the full sandbox.)*
 
