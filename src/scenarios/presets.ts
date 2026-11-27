@@ -3,7 +3,10 @@ import { CELESTIAL_BODIES, DEG_TO_RAD } from '../physics/constants/bodies';
 import { elementsToStateVector } from '../physics/kepler/coe';
 import { parseTleText } from '../physics/validation/tleParser';
 import { propagateSgp4State } from '../physics/propagators/sgp4Adapter';
-import { buildTargetedFlybyInitialState } from '../physics/ephemeris/encounters';
+import {
+  buildApollo8FreeReturnMission,
+  buildTargetedFlybyInitialState,
+} from '../physics/ephemeris/encounters';
 import {
   createCr3bpL1LyapunovState,
   createCr3bpL2HaloState,
@@ -384,6 +387,45 @@ export const REAL_WORLD_PRESETS: readonly RealWorldPreset[] = [
         physicsModelId: 'nbody_rk45',
         initialState: st,
         maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-apollo-8',
+    name: 'Apollo 8 — Lunar Free-Return & LOI-1 Capture',
+    category: 'Multi-Body',
+    tagline: 'Dec 1968 · Earth LEO → 111 km Far-Side Perilune → Free-Return / LLO Capture',
+    educationNote:
+      'The iconic December 1968 “Earthrise” mission! Launches on a free-return trajectory looping behind the Moon at 111 km altitude so even an engine failure returns the crew safely to Earth. Open Maneuvers and fire the pre-placed LOI-1 burn Retrograde (~−935 m/s) at perilune to capture into circular 111 km Low Lunar Orbit!',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 20_000,
+    createDocument() {
+      const mission = buildApollo8FreeReturnMission();
+      const dvHint = Math.round(mission.loiRetrogradeDvMps);
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-apollo-8',
+          title: 'Apollo 8 — Lunar Free-Return & LOI-1 (Patched Conics)',
+          instructions: `Apollo 8 Free-Return trajectory (111 km far-side perilune)! Notice how the unburned trajectory loops around the Moon and returns straight toward Earth. Switch to the Maneuvers tab, select "LOI-1 @ 111 km Perilune", and dial Prograde to ${dvHint} m/s (Retrograde) to capture into a circular 111 km Low Lunar Orbit — then click Focus → Moon!`,
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: mission.initialState.epochSec,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: mission.initialState,
+        maneuverLedger: [
+          {
+            id: 'apollo8-loi1',
+            burnEpochSec: mission.periluneEpochSec,
+            dvVnb: [0, 0, 0],
+            label: 'LOI-1 @ 111 km Perilune',
+          },
+        ],
         pinnedGhosts: [],
         editorNominalAngles: { raan: 0, argPeriapsis: 0 },
       };

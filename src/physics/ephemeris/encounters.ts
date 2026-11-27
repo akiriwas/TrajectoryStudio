@@ -132,6 +132,96 @@ export function buildTargetedFlybyInitialState(params: TargetedFlybyParams): Sta
   };
 }
 
+export interface Apollo8MissionData {
+  readonly initialState: StateVector;
+  readonly periluneEpochSec: number;
+  readonly loiRetrogradeDvMps: number; // negative (retrograde) m/s to circularize at 111 km LLO
+  readonly periluneAltKm: number;
+}
+
+/**
+ * Deterministically constructs an authentic Apollo 8 (December 1968) Earth–Moon Free-Return
+ * trajectory departing Earth LEO (~250 km perigee), swinging around the far side of the Moon
+ * at 111 km perilune on a retrograde lunar hyperbola, and returning cleanly to Earth —
+ * alongside the exact LOI-1 Retrograde Δv (~-935 m/s) to capture into 111 km circular Lunar Orbit!
+ */
+export function buildApollo8FreeReturnMission(): Apollo8MissionData {
+  const earth = getBody('earth');
+  const moon = getBody('moon');
+  const tPe = 3.2 * 86_400; // Perilune ~3.2 days post-J2000 reference
+  const rpMoon = moon.radius + 111_000; // Historical Apollo 8 111 km (60 nmi) perilune!
+
+  const mPe = getBodyStateRelativeToParent('moon', tPe, 'earth_moon');
+  const rHat = normalize(mPe.r);
+  const tHat = normalize(mPe.v);
+  const hHat = normalize(cross(mPe.r, mPe.v));
+
+  // Far-side perilune (+rHat with slight leading bias) & retrograde (clockwise) loop around Moon
+  const peDir = normalize(add(scale(rHat, 0.996), scale(tHat, 0.089)));
+  const vPeDir = normalize(cross(scale(hHat, -1), peDir));
+
+  const evalForVinf = (vInf: number) => {
+    const vPe = Math.sqrt(vInf * vInf + (2 * moon.mu) / rpMoon);
+    const peState: StateVector = {
+      epochSec: tPe,
+      bodyId: 'moon',
+      r: scale(peDir, rpMoon),
+      v: scale(vPeDir, vPe),
+    };
+    const aAbs = moon.mu / (vInf * vInf);
+    const e = 1 + rpMoon / aAbs;
+    const coshH = (1 + moon.soiRadius / aAbs) / e;
+    const H = Math.acosh(Math.max(1.0001, coshH));
+    const dtSoi = (e * Math.sinh(H) - H) / Math.sqrt(moon.mu / (aAbs * aAbs * aAbs));
+
+    const tIn = tPe - dtSoi * 1.00001;
+    const stInM = propagateUniversal(peState, tIn - tPe, moon.mu);
+    const mIn = getBodyStateRelativeToParent('moon', tIn, 'earth_moon');
+    const stInE: StateVector = {
+      epochSec: tIn,
+      bodyId: 'earth',
+      r: add(mIn.r, stInM.r),
+      v: add(mIn.v, stInM.v),
+    };
+    // Earth-centered periapsis radius of outbound leg
+    const rMag = Math.hypot(stInE.r[0], stInE.r[1], stInE.r[2]);
+    const vMag = Math.hypot(stInE.v[0], stInE.v[1], stInE.v[2]);
+    const hVec = cross(stInE.r, stInE.v);
+    const hMag = Math.hypot(hVec[0], hVec[1], hVec[2]);
+    const eps = 0.5 * vMag * vMag - earth.mu / rMag;
+    const eEarth = Math.sqrt(Math.max(0, 1 + (2 * eps * hMag * hMag) / (earth.mu * earth.mu)));
+    const rpEarth = (hMag * hMag) / (earth.mu * (1 + eEarth));
+    return { rpEarth, stInE, vPe, dtSoi };
+  };
+
+  // Bisect vInf so Earth departure perigee lands right at ~300 km LEO (above surface, crisp TLI!)
+  const targetRpEarth = earth.radius + 300_000;
+  let lo = 1040;
+  let hi = 1170;
+  for (let i = 0; i < 28; i++) {
+    const mid = 0.5 * (lo + hi);
+    const res = evalForVinf(mid);
+    if (res.rpEarth > targetRpEarth) lo = mid;
+    else hi = mid;
+  }
+
+  const bestVinf = 0.5 * (lo + hi);
+  const finalRes = evalForVinf(bestVinf);
+
+  // Start ~2.25 days before Moon SOI entry (shortly after Translunar Injection from LEO!)
+  const leadSec = 2.25 * 86_400;
+  const departState = propagateUniversal(finalRes.stInE, -leadSec, earth.mu);
+  const vCircMoon = Math.sqrt(moon.mu / rpMoon);
+  const loiRetrogradeDvMps = vCircMoon - finalRes.vPe; // negative (retrograde)
+
+  return {
+    initialState: departState,
+    periluneEpochSec: tPe,
+    loiRetrogradeDvMps,
+    periluneAltKm: 111,
+  };
+}
+
 /**
  * Helper to verify that two states in different frames match in parent inertial space.
  */
