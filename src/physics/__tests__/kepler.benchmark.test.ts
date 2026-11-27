@@ -314,6 +314,29 @@ describe('Physics V&V Benchmark Suite (Curtis & Analytical Solutions)', () => {
     expect(Math.abs(ll24.latRad) / DEG_TO_RAD).toBeLessThan(1e-6);
   });
 
+  it('keeps RAAN and Argument of Periapsis stably at 0 (never flickering to 360 deg) during propagation', () => {
+    const init = elementsToStateVector(
+      {
+        semiMajorAxis: 14_000_000,
+        eccentricity: 0.4,
+        inclination: 15 * DEG_TO_RAD,
+        raan: 0,
+        argPeriapsis: 0,
+        trueAnomaly: 0.4,
+      },
+      EARTH.mu,
+      0,
+      'earth'
+    );
+    const period = stateVectorToElements(init, EARTH.mu).periodSec!;
+    for (let k = 0; k < 200; k++) {
+      const st = propagateUniversal(init, (k / 200) * period, EARTH.mu);
+      const coe = stateVectorToElements(st, EARTH.mu);
+      expect(coe.raan).toBeLessThan(1e-6);
+      expect(coe.argPeriapsis).toBeLessThan(1e-6);
+    }
+  });
+
   it('rejects NaN, Infinity, and invalid (a > 0, e > 1) via PhysicsIntegrityError', () => {
     expect(() =>
       assertFiniteState({ epochSec: 0, bodyId: 'earth', r: [Number.NaN, 0, 0], v: [0, 7500, 0] })
