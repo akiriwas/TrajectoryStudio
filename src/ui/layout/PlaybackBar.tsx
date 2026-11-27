@@ -1,6 +1,7 @@
 import React from 'react';
 import { Play, Pause, RotateCcw, FastForward, Rewind } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
+import { j2000SecToUtcIso } from '../../physics/validation/tleParser';
 
 const WARP_STEPS = [-5000, -1000, -200, -50, -10, 1, 10, 50, 200, 1000, 5000, 20000];
 
@@ -17,6 +18,7 @@ function formatMet(elapsedSec: number): string {
 
 export const PlaybackBar: React.FC = () => {
   const scenarioEpochSec = useTrajectoryStore((s) => s.doc.scenarioEpochSec);
+  const physicsModelId = useTrajectoryStore((s) => s.doc.physicsModelId);
   const simTimeSec = useTrajectoryStore((s) => s.viewport.simTimeSec);
   const isPlaying = useTrajectoryStore((s) => s.viewport.isPlaying);
   const timeWarp = useTrajectoryStore((s) => s.viewport.timeWarp);
@@ -112,7 +114,9 @@ export const PlaybackBar: React.FC = () => {
         className="tabular-nums min-w-[116px] text-right font-mono text-xs"
         style={{ color: 'var(--text-primary)' }}
       >
-        {formatMet(simTimeSec - scenarioEpochSec)}
+        {physicsModelId === 'sgp4'
+          ? `${j2000SecToUtcIso(simTimeSec).slice(0, 19).replace('T', ' ')} UTC`
+          : formatMet(simTimeSec - scenarioEpochSec)}
       </div>
     </div>
   );

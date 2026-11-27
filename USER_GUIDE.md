@@ -128,7 +128,16 @@ TrajectoryStudio includes **7 progressive, hands-on lessons** with live toleranc
 
 ---
 
-## 7. Comparison Ghosts, Overlays & Time Controls
+## 7. Advanced Mode: Real-World Presets, TLE / SGP4 & $J_2$ Precession
+
+Click the **Basic / Advanced** toggle in the top bar to unlock **Advanced Mode** (revealing the **`Presets / TLE`** drawer):
+- **Real-World Orbit Library:** One-click presets for **ISS (SGP4)**, **Sun-Synchronous ($J_2$ Precession)**, **Hubble**, **GPS (MEO)**, **GEO**, **Molniya (Critical Inclination $63.43^\circ$)**, **GTO**, and **Translunar Injection**.
+- **NORAD TLE Import (Vallado SGP4):** Paste any 2-line or 3-line TLE (with strict modulo-10 checksum validation). SGP4 orbits display read-only osculating elements and stale-epoch warnings ($> 14\text{ days}$); click **Convert Snapshot to Sandbox Orbit** anytime to extract $(\vec{r}, \vec{v})$ for free COE editing or maneuver planning.
+- **$J_2$ Oblateness Numerical Engine (Web Worker RK45):** Switch between analytical Two-Body Keplerian and numerical $J_2$ gravity to observe real-time nodal precession ($\dot{\Omega}$) and apsidal drift ($\dot{\omega}$) off the main UI thread. Try loading **Sun-Synchronous Orbit**, increasing Time Warp to `20000×`, and watching the orbit precess off the static Keplerian ghost!
+
+---
+
+## 8. Comparison Ghosts, Overlays & Time Controls
 
 - **Automatic Baseline Ghost:** Whenever you drag a slider, your original orbit stays visible as a **dashed ghost curve** until you release—making cause-and-effect unmistakable.
 - **Pin Comparison Ghosts:** Click **Pin Current** (bottom of the left panel) to snapshot up to 5 reference orbits and keep them overlaid while you experiment.

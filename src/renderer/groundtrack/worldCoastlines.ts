@@ -1,77 +1,31 @@
+import { feature, mesh } from 'topojson-client';
+import type { Topology, GeometryCollection } from 'topojson-specification';
+import type { Feature, FeatureCollection, Geometry, MultiLineString } from 'geojson';
+import worldAtlas from 'world-atlas/countries-110m.json';
+
+interface WorldTopology extends Topology {
+  objects: {
+    land: GeometryCollection;
+    countries: GeometryCollection;
+  };
+}
+
+const topology = worldAtlas as unknown as WorldTopology;
+
 /**
- * Compact offline simplified world landmass polygons ([lonDeg, latDeg] rings)
- * for Earth 2D Ground-Track rendering (zero external tile/network requests).
- * Rendered exclusively when primaryBodyId === 'earth' (Phase 1.5 §2.1).
+ * Real Natural Earth 110m public-domain land polygons (decoded once from bundled TopoJSON).
+ * 100% offline, zero external network requests.
  */
-export const EARTH_COASTLINE_POLYGONS: readonly (readonly [number, number][])[] = [
-  // North America
-  [
-    [-168, 66], [-160, 71], [-135, 69], [-110, 68], [-94, 70], [-82, 63],
-    [-64, 60], [-56, 52], [-66, 44], [-71, 41], [-76, 35], [-81, 25],
-    [-84, 30], [-90, 29], [-97, 26], [-96, 19], [-87, 21], [-83, 10],
-    [-78, 8], [-85, 11], [-93, 15], [-105, 20], [-111, 25], [-117, 32],
-    [-124, 41], [-125, 49], [-136, 58], [-152, 60], [-162, 55], [-166, 61],
-  ],
-  // Greenland
-  [
-    [-52, 60], [-42, 60], [-32, 68], [-20, 72], [-18, 81], [-36, 83],
-    [-55, 81], [-68, 76], [-56, 70], [-52, 64],
-  ],
-  // South America
-  [
-    [-79, 9], [-71, 12], [-61, 10], [-50, 1], [-35, -6], [-38, -14],
-    [-41, -22], [-48, -26], [-54, -34], [-63, -40], [-66, -50], [-68, -55],
-    [-74, -52], [-73, -38], [-71, -18], [-81, -5], [-79, 2],
-  ],
-  // Africa
-  [
-    [-17, 15], [-13, 28], [-6, 36], [10, 37], [20, 32], [32, 31],
-    [43, 12], [51, 11], [41, -2], [40, -15], [35, -24], [28, -33],
-    [18, -34], [14, -22], [12, -6], [9, 4], [-5, 5], [-15, 11],
-  ],
-  // Madagascar
-  [
-    [44, -25], [47, -25], [50, -15], [49, -12], [44, -18],
-  ],
-  // Europe & Asia (Eurasia)
-  [
-    [-9, 37], [-9, 43], [-1, 44], [-4, 48], [2, 51], [9, 54],
-    [11, 58], [5, 61], [15, 68], [28, 71], [42, 67], [60, 70],
-    [75, 73], [104, 77], [135, 72], [170, 69], [178, 66], [162, 60],
-    [156, 51], [141, 53], [135, 44], [129, 35], [126, 38], [121, 39],
-    [122, 31], [118, 24], [108, 21], [109, 12], [103, 2], [99, 8],
-    [95, 16], [88, 22], [80, 14], [77, 8], [72, 21], [66, 25],
-    [56, 26], [49, 30], [59, 22], [53, 16], [44, 13], [35, 29],
-    [35, 36], [26, 38], [23, 37], [16, 41], [12, 44], [5, 43], [0, 39], [-5, 36],
-  ],
-  // UK & Ireland
-  [
-    [-5, 50], [1, 51], [-2, 58], [-6, 57], [-5, 52],
-  ],
-  // Japan
-  [
-    [130, 31], [136, 34], [141, 36], [145, 44], [140, 42], [136, 36], [130, 33],
-  ],
-  // Indonesia (Sumatra / Java / Borneo simplified)
-  [
-    [95, 5], [105, -6], [114, -8], [106, -7], [98, 2],
-  ],
-  [
-    [109, 1], [118, 6], [119, -3], [111, -3],
-  ],
-  // Australia
-  [
-    [114, -22], [122, -17], [131, -12], [136, -12], [142, -11], [146, -18],
-    [153, -27], [150, -37], [141, -38], [135, -34], [125, -33], [115, -34], [113, -26],
-  ],
-  // New Zealand
-  [
-    [167, -46], [174, -41], [178, -37], [173, -35], [171, -43],
-  ],
-  // Antarctica
-  [
-    [-180, -72], [-140, -74], [-100, -73], [-60, -64], [-40, -76],
-    [0, -70], [45, -68], [90, -66], [140, -67], [175, -72], [180, -72],
-    [180, -90], [-180, -90],
-  ],
-];
+export const EARTH_LAND_GEOJSON: Feature | FeatureCollection<Geometry> = feature(
+  topology,
+  topology.objects.land
+);
+
+/**
+ * Real Natural Earth 110m interior country borders (decoded once from bundled TopoJSON).
+ */
+export const EARTH_BORDERS_GEOJSON: MultiLineString = mesh(
+  topology,
+  topology.objects.countries,
+  (a, b) => a !== b
+);

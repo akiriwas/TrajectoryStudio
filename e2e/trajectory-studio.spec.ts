@@ -156,4 +156,45 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
     await expect(refPage2.locator('.katex').first()).toBeVisible();
     await refPage2.close();
   });
+
+  test('M4a: toggles Advanced Mode, runs Sun-Synchronous J2 RK45 Worker, imports ISS TLE (SGP4), and converts to Sandbox', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.goto('/');
+
+    // Presets button hidden in Basic mode
+    await expect(page.getByTestId('btn-presets')).toBeHidden();
+
+    // Enable Advanced Mode -> reveals Presets / TLE drawer
+    await page.getByTestId('toggle-advanced-mode').click();
+    await expect(page.getByTestId('btn-presets')).toBeVisible();
+    await page.getByTestId('btn-presets').click();
+    await expect(page.getByTestId('presets-drawer')).toBeVisible();
+
+    // 1. Load Sun-Synchronous Orbit (J2 RK45 Web Worker)
+    await page.getByTestId('load-preset-sso-j2').click();
+    await expect(page.getByTestId('j2-precession-card')).toBeVisible();
+    await expect(page.getByTestId('j2-precession-card')).toContainText('+0.98');
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'test-results/m4a-advanced-j2-sso.png' });
+
+    // 2. Open Presets / TLE drawer & import ISS TLE in SGP4 mode
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('import-tle-btn').click();
+    await expect(page.getByTestId('sgp4-readonly-banner')).toBeVisible();
+    await expect(page.getByLabel('Eccentricity numeric value ()')).toBeDisabled();
+
+    // 3. Convert SGP4 snapshot to editable Sandbox Orbit
+    await page.getByTestId('coe-convert-sgp4-btn').click();
+    await expect(page.getByTestId('sgp4-readonly-banner')).toBeHidden();
+    await expect(page.getByLabel('Eccentricity numeric value ()')).toBeEnabled();
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

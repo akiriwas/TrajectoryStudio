@@ -1,16 +1,18 @@
 import * as THREE from 'three';
+import { geoEquirectangular, geoPath } from 'd3-geo';
 import type { CelestialBody } from '../../physics/types';
 import { primeMeridianAngle } from '../../physics/frames/transforms';
 import type { SceneThemePalette } from '../themePalette';
+import { EARTH_BORDERS_GEOJSON, EARTH_LAND_GEOJSON } from '../groundtrack/worldCoastlines';
 
 /**
- * Generates a crisp procedural equirectangular canvas texture for the central body
- * with stylized continents (for Earth), latitude/longitude graticule, equator, and prime meridian.
+ * Generates a high-resolution equirectangular canvas texture for the central body
+ * using real Natural Earth 110m coastlines & borders (for Earth), matching the 2D Ground Track 1:1.
  * Zero external image fetches -> 100% offline, instant Dark/Light diagram re-theming.
  */
 function createBodyCanvasTexture(body: CelestialBody, palette: SceneThemePalette): THREE.CanvasTexture {
-  const width = 1024;
-  const height = 512;
+  const width = 2048;
+  const height = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -20,57 +22,30 @@ function createBodyCanvasTexture(body: CelestialBody, palette: SceneThemePalette
   ctx.fillStyle = body.id === 'earth' ? palette.bodyOcean : body.colorDark;
   ctx.fillRect(0, 0, width, height);
 
-  // Simplified stylized landmasses for Earth so sidereal rotation is unmistakably visible
+  // Real Natural Earth 110m landmasses & subtle borders for Earth
   if (body.id === 'earth') {
-    ctx.fillStyle = palette.bodyLand;
-    const lonLatToXY = (lonDeg: number, latDeg: number): [number, number] => [
-      ((lonDeg + 180) / 360) * width,
-      ((90 - latDeg) / 180) * height,
-    ];
-    const drawPoly = (coords: [number, number][]) => {
-      if (coords.length === 0) return;
-      ctx.beginPath();
-      coords.forEach(([lon, lat], idx) => {
-        const [x, y] = lonLatToXY(lon, lat);
-        if (idx === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.closePath();
-      ctx.fill();
-    };
+    const projection = geoEquirectangular().fitExtent(
+      [
+        [0, 0],
+        [width, height],
+      ],
+      { type: 'Sphere' }
+    );
+    const path = geoPath(projection, ctx);
 
-    // North America
-    drawPoly([
-      [-165, 65], [-140, 70], [-95, 72], [-60, 52], [-75, 35],
-      [-82, 24], [-97, 26], [-105, 20], [-118, 32], [-130, 54],
-    ]);
-    // South America
-    drawPoly([
-      [-79, 10], [-60, 6], [-35, -6], [-40, -23], [-58, -38],
-      [-68, -54], [-75, -45], [-72, -18], [-81, -4],
-    ]);
-    // Europe & Eurasia
-    drawPoly([
-      [-10, 36], [10, 44], [30, 40], [45, 42], [65, 24], [80, 8],
-      [105, 10], [122, 24], [142, 42], [170, 65], [120, 73],
-      [60, 70], [20, 70], [0, 50],
-    ]);
-    // Africa
-    drawPoly([
-      [-17, 15], [-5, 36], [11, 37], [33, 31], [51, 12],
-      [40, -15], [28, -33], [18, -34], [12, -16], [8, 4], [-12, 6],
-    ]);
-    // Australia
-    drawPoly([
-      [114, -22], [130, -12], [143, -12], [153, -27],
-      [147, -38], [130, -32], [115, -34],
-    ]);
-    // Greenland
-    drawPoly([
-      [-52, 60], [-20, 70], [-25, 82], [-58, 78],
-    ]);
-    // Antarctica strip
-    ctx.fillRect(0, height * 0.91, width, height * 0.09);
+    ctx.beginPath();
+    path(EARTH_LAND_GEOJSON);
+    ctx.fillStyle = palette.bodyLand;
+    ctx.fill();
+    ctx.strokeStyle = palette.bodyGrid;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    path(EARTH_BORDERS_GEOJSON);
+    ctx.strokeStyle = palette.bodyGrid;
+    ctx.lineWidth = 0.75;
+    ctx.stroke();
   }
 
   // Latitude / Longitude graticule every 30 deg
@@ -93,7 +68,7 @@ function createBodyCanvasTexture(body: CelestialBody, palette: SceneThemePalette
 
   // Equator highlight
   ctx.strokeStyle = palette.bodyEquator;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.moveTo(0, height / 2);
   ctx.lineTo(width, height / 2);
@@ -101,7 +76,7 @@ function createBodyCanvasTexture(body: CelestialBody, palette: SceneThemePalette
 
   // Prime Meridian (0 deg longitude) highlight
   ctx.strokeStyle = palette.bodyEquator;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.moveTo(width / 2, 0);
   ctx.lineTo(width / 2, height);
@@ -173,11 +148,6 @@ export class BodyMesh {
       this.lastBodyId = body.id;
     }
 
-    // Rotate central body around +Y_Three (+Z_BCI) by exact primeMeridianAngle(body, simTimeSec).
-    // Three.js SphereGeometry places u=0.5 (lon 0 deg) along +X when rotation.y = -pi/2?
-    // Wait: SphereGeometry vertex at phi=pi (u=0.5) is (-cos(pi), 0, sin(pi)) = (+1, 0, 0) = +X_Three!
-    // And rotating +X_Three counterclockwise around +Y_Three by +theta moves +X toward -Z_Three (+Y_BCI)!
-    // That matches bcfToBci(rotateZ(+theta)) identically!
     const theta = primeMeridianAngle(body, simTimeSec);
     this.sphere.rotation.y = theta;
   }

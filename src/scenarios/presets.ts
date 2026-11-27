@@ -1,0 +1,327 @@
+import type { SimulationDocument } from '../state/types';
+import { CELESTIAL_BODIES, DEG_TO_RAD } from '../physics/constants/bodies';
+import { elementsToStateVector } from '../physics/kepler/coe';
+import { parseTleText } from '../physics/validation/tleParser';
+import { propagateSgp4State } from '../physics/propagators/sgp4Adapter';
+
+const EARTH = CELESTIAL_BODIES.earth;
+
+/** Authentic ISS sample TLE (valid checksums) for offline SGP4 exploration */
+export const SAMPLE_ISS_TLE = {
+  name: 'ISS (ZARYA)',
+  line1: '1 25544U 98067A   24330.51412037  .00016717  00000-0  29980-3 0  9998',
+  line2: '2 25544  51.6400 247.4627 0006703 130.5360 325.0288 15.49815350483750',
+} as const;
+
+export interface RealWorldPreset {
+  readonly id: string;
+  readonly name: string;
+  readonly category: 'LEO' | 'MEO' | 'GEO' | 'HEO / Transfer';
+  readonly tagline: string;
+  readonly educationNote: string;
+  readonly recommendedGroundTrack?: boolean;
+  createDocument(): SimulationDocument;
+}
+
+export const REAL_WORLD_PRESETS: readonly RealWorldPreset[] = [
+  {
+    id: 'preset-iss',
+    name: 'ISS (International Space Station)',
+    category: 'LEO',
+    tagline: '420 km · 51.6° · 92.9 min period (SGP4 TLE)',
+    educationNote:
+      'Orbits in Low Earth Orbit at 51.6° inclination (allowing launches from both Cape Canaveral and Baikonur). Loaded with native SGP4 TLE propagation—click "Convert to Sandbox Orbit" to edit or plan rendezvous burns!',
+    recommendedGroundTrack: true,
+    createDocument() {
+      const parsed = parseTleText(
+        `${SAMPLE_ISS_TLE.name}\n${SAMPLE_ISS_TLE.line1}\n${SAMPLE_ISS_TLE.line2}`
+      );
+      const epochSec = parsed.ok ? parsed.record.epochSec : 0;
+      const st = propagateSgp4State(SAMPLE_ISS_TLE, epochSec);
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-iss',
+          title: 'ISS (ZARYA) — SGP4 TLE',
+          instructions:
+            'Propagated via Vallado SGP4 from a real ISS Two-Line Element set. Switch to "Convert to Sandbox Orbit" in the Advanced drawer to modify COEs or add maneuver nodes.',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: epochSec,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'sgp4',
+        initialState: st,
+        tleRecord: { ...SAMPLE_ISS_TLE },
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 247.46 * DEG_TO_RAD, argPeriapsis: 130.54 * DEG_TO_RAD },
+      };
+    },
+  },
+  {
+    id: 'preset-sso-j2',
+    name: 'Sun-Synchronous Orbit (J₂ Precession)',
+    category: 'LEO',
+    tagline: '700 km · 98.19° retrograde · J₂ RK45 (+0.986°/day Ω̇)',
+    educationNote:
+      'Tilted slightly retrograde (98.19°) so Earth’s equatorial bulge (J₂) precesses the Line of Nodes eastward by +360°/year—keeping the orbit fixed relative to the Sun! A static Keplerian ghost is pinned so you can watch J₂ drift live at high time warp.',
+    recommendedGroundTrack: false,
+    createDocument() {
+      const st = elementsToStateVector(
+        {
+          semiMajorAxis: EARTH.radius + 700_000,
+          eccentricity: 0.001,
+          inclination: 98.19 * DEG_TO_RAD,
+          raan: 35 * DEG_TO_RAD,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-sso-j2',
+          title: 'Sun-Synchronous Orbit (J₂ Oblateness)',
+          instructions:
+            'Running numerical J₂ RK45! Increase Time Warp to 20,000× and press Space to watch the orbital plane visibly precess away from the dashed Keplerian baseline ghost.',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'j2_rk45',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [
+          {
+            id: 'sso-kepler-ref',
+            label: 'Unperturbed Keplerian Ref',
+            state: st,
+            physicsModelId: 'keplerian',
+          },
+        ],
+        editorNominalAngles: { raan: 35 * DEG_TO_RAD, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-hubble',
+    name: 'Hubble Space Telescope',
+    category: 'LEO',
+    tagline: '540 km · 28.5° · 95.4 min period',
+    educationNote:
+      'Launched from Kennedy Space Center (latitude 28.5°N) directly into an inclination equal to the launch site latitude—minimizing plane-change fuel.',
+    recommendedGroundTrack: true,
+    createDocument() {
+      const st = elementsToStateVector(
+        {
+          semiMajorAxis: EARTH.radius + 540_000,
+          eccentricity: 0.0003,
+          inclination: 28.47 * DEG_TO_RAD,
+          raan: 20 * DEG_TO_RAD,
+          argPeriapsis: 45 * DEG_TO_RAD,
+          trueAnomaly: 0.5,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: { id: 'preset-hubble', title: 'Hubble Space Telescope (LEO)', mode: 'advanced', locks: [] },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 20 * DEG_TO_RAD, argPeriapsis: 45 * DEG_TO_RAD },
+      };
+    },
+  },
+  {
+    id: 'preset-gps',
+    name: 'GPS Navigation (MEO)',
+    category: 'MEO',
+    tagline: '20,180 km · 55.0° · 11h 58m (Half-Sidereal Day)',
+    educationNote:
+      'Completes exactly two revolutions per Earth sidereal rotation, repeating the exact same ground track every single day.',
+    recommendedGroundTrack: true,
+    createDocument() {
+      const st = elementsToStateVector(
+        {
+          semiMajorAxis: 26_560_000,
+          eccentricity: 0.005,
+          inclination: 55 * DEG_TO_RAD,
+          raan: 60 * DEG_TO_RAD,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: { id: 'preset-gps', title: 'GPS Navigation Constellation (MEO)', mode: 'advanced', locks: [] },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 60 * DEG_TO_RAD, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-geo',
+    name: 'Geostationary Orbit (GEO)',
+    category: 'GEO',
+    tagline: '35,786 km · 0.0° · Stationary Ground Track',
+    educationNote:
+      'Matches Earth’s sidereal rotation (23h 56m 04s) above the equator. Open the 2D Ground Track to see it park over a single longitude—then tilt inclination i slightly to watch a figure-8 analemma appear!',
+    recommendedGroundTrack: true,
+    createDocument() {
+      const aGeo = Math.cbrt(EARTH.mu / (EARTH.rotationRate * EARTH.rotationRate));
+      const st = elementsToStateVector(
+        { semiMajorAxis: aGeo, eccentricity: 0, inclination: 0, raan: 0, argPeriapsis: 0, trueAnomaly: 0 },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: { id: 'preset-geo', title: 'Geostationary Orbit (GEO)', mode: 'advanced', locks: [] },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-molniya',
+    name: 'Molniya High-Latitude Orbit',
+    category: 'HEO / Transfer',
+    tagline: '600 × 39,750 km · e = 0.722 · i = 63.43° · ω = 270°',
+    educationNote:
+      'Uses the “critical inclination” 63.435° where 5cos²(i) − 1 = 0, eliminating J₂ apsidal rotation! With ω = 270°, the satellite hangs slowly over the northern hemisphere for ~8 hours per 12h orbit.',
+    recommendedGroundTrack: true,
+    createDocument() {
+      const st = elementsToStateVector(
+        {
+          semiMajorAxis: 26_554_000,
+          eccentricity: 0.722,
+          inclination: 63.435 * DEG_TO_RAD,
+          raan: 40 * DEG_TO_RAD,
+          argPeriapsis: 270 * DEG_TO_RAD,
+          trueAnomaly: 180 * DEG_TO_RAD,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: { id: 'preset-molniya', title: 'Molniya High-Latitude Orbit', mode: 'advanced', locks: [] },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 40 * DEG_TO_RAD, argPeriapsis: 270 * DEG_TO_RAD },
+      };
+    },
+  },
+  {
+    id: 'preset-gto',
+    name: 'Geostationary Transfer Orbit (GTO)',
+    category: 'HEO / Transfer',
+    tagline: '250 × 35,786 km · e = 0.728 · i = 28.5°',
+    educationNote:
+      'Classic rocket drop-off ellipse for GEO satellites. Try adding a combined Prograde + Normal burn at Apoapsis to circularize and zero out inclination in one efficient burn!',
+    recommendedGroundTrack: false,
+    createDocument() {
+      const rp = EARTH.radius + 250_000;
+      const ra = EARTH.radius + 35_786_000;
+      const st = elementsToStateVector(
+        {
+          semiMajorAxis: 0.5 * (rp + ra),
+          eccentricity: (ra - rp) / (ra + rp),
+          inclination: 28.5 * DEG_TO_RAD,
+          raan: 0,
+          argPeriapsis: 0,
+          trueAnomaly: 35 * DEG_TO_RAD,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: { id: 'preset-gto', title: 'Geostationary Transfer Orbit (GTO)', mode: 'advanced', locks: [] },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-lunar-tli',
+    name: 'Translunar Injection (Earth → Moon Distance)',
+    category: 'HEO / Transfer',
+    tagline: '200 × 384,400 km · e = 0.967 · ~5.0 day outbound leg',
+    educationNote:
+      'Apollo-scale high-energy transfer ellipse reaching all the way out to the Moon’s 384,400 km orbital radius—notice how fast the spacecraft whips through perigee (~10.9 km/s) vs. creeping near apogee (~0.19 km/s)!',
+    recommendedGroundTrack: false,
+    createDocument() {
+      const rp = EARTH.radius + 200_000;
+      const ra = 384_400_000;
+      const st = elementsToStateVector(
+        {
+          semiMajorAxis: 0.5 * (rp + ra),
+          eccentricity: (ra - rp) / (ra + rp),
+          inclination: 28.5 * DEG_TO_RAD,
+          raan: 20 * DEG_TO_RAD,
+          argPeriapsis: 0,
+          trueAnomaly: 25 * DEG_TO_RAD,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: { id: 'preset-lunar-tli', title: 'Translunar Injection (TLI)', mode: 'advanced', locks: [] },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 20 * DEG_TO_RAD, argPeriapsis: 0 },
+      };
+    },
+  },
+];

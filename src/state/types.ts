@@ -99,6 +99,8 @@ export interface RuntimeViewportState {
   activeElement: CoeHighlightKey | null;
   activeBurnAxis: BurnAxisKey | null;
   editingBaselineGhost: OrbitSnapshot | null;
+  numericalSegmentCache: TrajectorySegment | null;
+  numericalCacheKey: string | null;
   isWorkerPropagating: boolean;
   theme: 'dark' | 'light';
   presentationMode: boolean;
@@ -129,6 +131,11 @@ export interface DerivedSimulationView {
   readonly closestApproach: ClosestApproachResult | null;
   readonly isImpactedNow: boolean;
   readonly hasFutureImpact: boolean;
+  readonly isTleStale: boolean;
+  readonly j2Rates: {
+    readonly raanDotDegPerDay: number;
+    readonly argpDotDegPerDay: number;
+  } | null;
 }
 
 export type QuickNodeMarker = 'now' | 'periapsis' | 'apoapsis' | 'asc_node' | 'desc_node';
@@ -154,5 +161,8 @@ export type SimulationCommand =
       targetGhost?: OrbitSnapshot | null;
     }
   | { type: 'SET_MODE'; mode: 'basic' | 'advanced' }
+  | { type: 'SWITCH_PHYSICS_MODEL'; modelId: PhysicsModelId }
+  | { type: 'IMPORT_TLE'; tleText: string }
+  | { type: 'CONVERT_SGP4_TO_SANDBOX'; targetModel?: 'keplerian' | 'j2_rk45' }
   | { type: 'SET_LOCKS'; locks: readonly LockKey[] }
   | { type: 'LOAD_DOCUMENT'; doc: SimulationDocument; resetTime?: boolean };

@@ -1,6 +1,7 @@
+import { geoEquirectangular, geoPath } from 'd3-geo';
 import type { CelestialBody } from '../../physics/types';
 import type { GroundTrackSeries } from '../../physics/groundtrack/projection';
-import { EARTH_COASTLINE_POLYGONS } from './worldCoastlines';
+import { EARTH_BORDERS_GEOJSON, EARTH_LAND_GEOJSON } from './worldCoastlines';
 
 export interface GroundTrackRenderOptions {
   readonly theme: 'dark' | 'light';
@@ -11,9 +12,10 @@ export interface GroundTrackRenderOptions {
 }
 
 /**
- * Pure Canvas 2D Equirectangular Ground-Track Renderer.
- * - 100% offline with bundled Earth vector coastlines (Earth-only; non-Earth bodies show clean graticule).
- * - Renders past track, future track, comparison ghost tracks, visibility horizon circle, and sub-satellite beacon.
+ * Pure Canvas 2D Equirectangular Ground-Track Renderer using real Natural Earth 110m
+ * coastlines & country borders with exact d3-geo spherical anti-meridian clipping.
+ * - 100% offline, instant Dark Space / Print-Friendly Light Diagram theming.
+ * - Earth coastlines render exclusively when primaryBodyId === 'earth' (Phase 1.5 §2.1).
  */
 export function renderGroundTrackCanvas(
   canvas: HTMLCanvasElement,
@@ -36,63 +38,88 @@ export function renderGroundTrackCanvas(
   ctx.scale(dpr, dpr);
 
   const isDark = opts.theme === 'dark';
-  const padL = 32;
-  const padR = 12;
+  const padL = 34;
+  const padR = 14;
   const padT = 10;
   const padB = 20;
-  const mapW = Math.max(60, cssW - padL - padR);
-  const mapH = Math.max(40, cssH - padT - padB);
+  const availW = Math.max(60, cssW - padL - padR);
+  const availH = Math.max(40, cssH - padT - padB);
 
-  const lonToX = (lonDeg: number) => padL + ((lonDeg + 180) / 360) * mapW;
-  const latToY = (latDeg: number) => padT + ((90 - latDeg) / 180) * mapH;
+  // Preserve exact 2:1 Plate Carrée (equirectangular) aspect ratio centered inside the drawer
+  // so continents, footprints, and ground tracks are never horizontally stretched!
+  let mapW = availW;
+  let mapH = mapW / 2;
+  if (mapH > availH) {
+    mapH = availH;
+    mapW = mapH * 2;
+  }
+  const mapX = padL + (availW - mapW) / 2;
+  const mapY = padT + (availH - mapH) / 2;
+
+  const lonToX = (lonDeg: number) => mapX + ((lonDeg + 180) / 360) * mapW;
+  const latToY = (latDeg: number) => mapY + ((90 - latDeg) / 180) * mapH;
 
   // 1. Background
   ctx.fillStyle = isDark ? '#070d1a' : '#f1f5f9';
   ctx.fillRect(0, 0, cssW, cssH);
 
-  // Map ocean / surface box
+  // Map ocean / surface backdrop
   if (opts.body.id === 'earth') {
     ctx.fillStyle = isDark ? '#0b1e36' : '#dbeafe';
   } else {
     ctx.fillStyle = isDark ? '#18181b' : '#e2e8f0';
   }
-  ctx.fillRect(padL, padT, mapW, mapH);
+  ctx.fillRect(mapX, mapY, mapW, mapH);
 
-  // 2. Earth Coastlines (Earth-only per Phase 1.5 §2.1)
+  // Clip map interior
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(mapX, mapY, mapW, mapH);
+  ctx.clip();
+
+  // 2. Real Natural Earth 110m Landmasses & Country Borders (Earth-only per Phase 1.5 §2.1)
   if (opts.body.id === 'earth') {
-    ctx.fillStyle = isDark ? '#184239' : '#bfdbfe';
-    ctx.strokeStyle = isDark ? '#2a6f5e' : '#60a5fa';
-    ctx.lineWidth = 0.9;
-    for (const poly of EARTH_COASTLINE_POLYGONS) {
-      if (poly.length === 0) continue;
-      ctx.beginPath();
-      poly.forEach(([lon, lat], idx) => {
-        const x = lonToX(lon);
-        const y = latToY(lat);
-        if (idx === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-  }
+    const projection = geoEquirectangular().fitExtent(
+      [
+        [mapX, mapY],
+        [mapX + mapW, mapY + mapH],
+      ],
+      { type: 'Sphere' }
+    );
+    const path = geoPath(projection, ctx);
 
-  // 3. Lat / Lon Graticule & Labels
-  ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(51, 65, 85, 0.18)';
-  ctx.lineWidth = 1;
-  ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillStyle = isDark ? '#94a3b8' : '#475569';
-
-  for (let lon = -180; lon <= 180; lon += 60) {
-    const x = lonToX(lon);
     ctx.beginPath();
-    ctx.moveTo(x, padT);
-    ctx.lineTo(x, padT + mapH);
+    path(EARTH_LAND_GEOJSON);
+    ctx.fillStyle = isDark ? '#163b33' : '#bfdbfe';
+    ctx.fill();
+    ctx.strokeStyle = isDark ? '#2c7a67' : '#3b82f6';
+    ctx.lineWidth = 0.85;
     ctx.stroke();
 
-    ctx.textAlign = 'center';
-    ctx.fillText(`${lon}°`, x, padT + mapH + 13);
+    // Subtle interior country borders
+    ctx.beginPath();
+    path(EARTH_BORDERS_GEOJSON);
+    ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(30, 64, 175, 0.22)';
+    ctx.lineWidth = 0.55;
+    ctx.stroke();
+  }
+
+  // 3. Lat / Lon Graticule inside map
+  ctx.lineWidth = 1;
+  for (let lon = -180; lon <= 180; lon += 60) {
+    const x = lonToX(lon);
+    ctx.strokeStyle =
+      lon === 0
+        ? isDark
+          ? 'rgba(250, 204, 21, 0.28)'
+          : 'rgba(180, 83, 9, 0.35)'
+        : isDark
+          ? 'rgba(148, 163, 184, 0.16)'
+          : 'rgba(51, 65, 85, 0.16)';
+    ctx.beginPath();
+    ctx.moveTo(x, mapY);
+    ctx.lineTo(x, mapY + mapH);
+    ctx.stroke();
   }
 
   for (let lat = -60; lat <= 60; lat += 30) {
@@ -104,21 +131,12 @@ export function renderGroundTrackCanvas(
           : 'rgba(180, 83, 9, 0.45)'
         : isDark
           ? 'rgba(148, 163, 184, 0.16)'
-          : 'rgba(51, 65, 85, 0.18)';
+          : 'rgba(51, 65, 85, 0.16)';
     ctx.beginPath();
-    ctx.moveTo(padL, y);
-    ctx.lineTo(padL + mapW, y);
+    ctx.moveTo(mapX, y);
+    ctx.lineTo(mapX + mapW, y);
     ctx.stroke();
-
-    ctx.textAlign = 'right';
-    ctx.fillText(`${lat}°`, padL - 5, y + 3);
   }
-
-  // Clip tracks inside map border
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(padL, padT, mapW, mapH);
-  ctx.clip();
 
   const strokePolylines = (
     polylines: readonly (readonly { latDeg: number; lonDeg: number }[])[],
@@ -147,7 +165,7 @@ export function renderGroundTrackCanvas(
   for (const ghost of opts.ghostTracks) {
     strokePolylines(
       ghost.futurePolylines,
-      isDark ? 'rgba(148, 163, 184, 0.48)' : 'rgba(100, 116, 139, 0.55)',
+      isDark ? 'rgba(148, 163, 184, 0.5)' : 'rgba(100, 116, 139, 0.55)',
       1.3,
       [5, 4]
     );
@@ -156,7 +174,7 @@ export function renderGroundTrackCanvas(
   // 5. Past track (muted) & Future track (bright cyan or amber if post-burn planned)
   strokePolylines(
     opts.activeTrack.pastPolylines,
-    isDark ? 'rgba(56, 189, 248, 0.38)' : 'rgba(2, 132, 199, 0.38)',
+    isDark ? 'rgba(56, 189, 248, 0.42)' : 'rgba(2, 132, 199, 0.42)',
     1.5
   );
   strokePolylines(
@@ -174,8 +192,8 @@ export function renderGroundTrackCanvas(
   // 6. Horizon / Visibility Footprint Circle
   strokePolylines(
     opts.activeTrack.footprintPolylines,
-    isDark ? 'rgba(254, 240, 138, 0.5)' : 'rgba(217, 119, 6, 0.55)',
-    1.2,
+    isDark ? 'rgba(254, 240, 138, 0.55)' : 'rgba(217, 119, 6, 0.6)',
+    1.25,
     [3, 3]
   );
 
@@ -192,10 +210,21 @@ export function renderGroundTrackCanvas(
 
   ctx.restore();
 
-  // Map outer frame
+  // Map outer frame & axis ticks
   ctx.strokeStyle = isDark ? '#334155' : '#94a3b8';
   ctx.lineWidth = 1;
-  ctx.strokeRect(padL, padT, mapW, mapH);
+  ctx.strokeRect(mapX, mapY, mapW, mapH);
+
+  ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillStyle = isDark ? '#94a3b8' : '#475569';
+  ctx.textAlign = 'center';
+  for (let lon = -180; lon <= 180; lon += 60) {
+    ctx.fillText(`${lon}°`, lonToX(lon), mapY + mapH + 13);
+  }
+  ctx.textAlign = 'right';
+  for (let lat = -60; lat <= 60; lat += 30) {
+    ctx.fillText(`${lat}°`, mapX - 5, latToY(lat) + 3);
+  }
 
   ctx.restore();
 }

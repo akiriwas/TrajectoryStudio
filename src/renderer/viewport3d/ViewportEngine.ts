@@ -421,7 +421,12 @@ export class ViewportEngine {
     this.ambientLight.intensity = palette.ambientIntensity;
     this.sunLight.intensity = palette.sunLightIntensity;
 
-    const view = computeDerivedView(doc, viewport.simTimeSec, viewport.editingBaselineGhost);
+    const view = computeDerivedView(
+      doc,
+      viewport.simTimeSec,
+      viewport.editingBaselineGhost,
+      viewport.numericalSegmentCache
+    );
     this.latestDerivedView = view;
 
     if (viewport.cameraPresetNonce !== this.lastCameraPresetNonce) {

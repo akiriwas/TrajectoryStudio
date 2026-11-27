@@ -11,6 +11,10 @@ import { ViewportCanvas } from './ui/viewport/ViewportCanvas';
 import { LessonsDrawer } from './ui/drawers/LessonsDrawer';
 import { EducatorBuilderDrawer } from './ui/drawers/EducatorBuilderDrawer';
 import { ShareModal } from './ui/drawers/ShareModal';
+import { PresetsTleDrawer } from './ui/drawers/PresetsTleDrawer';
+import { numericalWorkerClient } from './workers/workerClient';
+import { getBody } from './physics/constants/bodies';
+import { stateVectorToElements } from './physics/kepler/coe';
 
 const DEFAULT_GROUND_TRACK_HEIGHT_PX = 224;
 const MIN_GROUND_TRACK_HEIGHT_PX = 140;
@@ -24,9 +28,64 @@ export const App: React.FC = () => {
   const presentationMode = useTrajectoryStore((s) => s.viewport.presentationMode);
   const groundTrackOpen = useTrajectoryStore((s) => s.viewport.groundTrackOpen);
   const groundTrackHeightPx = useTrajectoryStore((s) => s.viewport.groundTrackHeightPx);
+  const isWorkerPropagating = useTrajectoryStore((s) => s.viewport.isWorkerPropagating);
+  const physicsModelId = useTrajectoryStore((s) => s.doc.physicsModelId);
+  const primaryBodyId = useTrajectoryStore((s) => s.doc.primaryBodyId);
+  const initialState = useTrajectoryStore((s) => s.doc.initialState);
   const setGroundTrackHeightPx = useTrajectoryStore((s) => s.setGroundTrackHeightPx);
+  const setNumericalCache = useTrajectoryStore((s) => s.setNumericalCache);
+  const setWorkerPropagating = useTrajectoryStore((s) => s.setWorkerPropagating);
+  const pushExternalError = useTrajectoryStore((s) => s.pushExternalError);
   const errors = useTrajectoryStore((s) => s.viewport.errors);
   const dismissError = useTrajectoryStore((s) => s.dismissError);
+
+  // Web Worker asynchronous propagation lane for J2 RK45 (ADR-11, R-05)
+  useEffect(() => {
+    if (physicsModelId !== 'j2_rk45') {
+      setNumericalCache(null, null);
+      setWorkerPropagating(false);
+      return;
+    }
+
+    const cacheKey = `${primaryBodyId}:${initialState.epochSec}:${initialState.r.join(',')}:${initialState.v.join(',')}`;
+    const timer = setTimeout(() => {
+      setWorkerPropagating(true);
+      const body = getBody(primaryBodyId);
+      const coe = stateVectorToElements(initialState, body.mu);
+      const period = coe.periodSec ?? 5600;
+      // Propagate 15 orbits (capped at 7 days) so J2 precession is clearly visible at high time warp
+      const durationSec = Math.min(7 * 86_400, Math.max(6 * 3600, period * 15));
+
+      numericalWorkerClient.runJ2Job(
+        {
+          bodyId: primaryBodyId,
+          initialState,
+          durationSec,
+          maxSteps: 50_000,
+          maxSamples: 1400,
+        },
+        {
+          onSuccess: (segment) => {
+            setNumericalCache(cacheKey, segment);
+            setWorkerPropagating(false);
+          },
+          onError: (err) => {
+            setWorkerPropagating(false);
+            pushExternalError(err);
+          },
+        }
+      );
+    }, 50);
+
+    return () => clearTimeout(timer);
+  }, [
+    physicsModelId,
+    primaryBodyId,
+    initialState,
+    setNumericalCache,
+    setWorkerPropagating,
+    pushExternalError,
+  ]);
 
   const clampGroundTrackHeight = (desiredPx: number): number => {
     const totalH = centerColRef.current?.clientHeight ?? 760;
@@ -121,6 +180,21 @@ export const App: React.FC = () => {
             <OverlayMenu />
             <PlaybackBar />
 
+            {/* Non-blocking Numerical Worker Status Pill (ADR-11) */}
+            {isWorkerPropagating && (
+              <div
+                role="status"
+                className="pointer-events-none absolute right-3 bottom-16 z-20 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold shadow-md backdrop-blur"
+                style={{
+                  background: 'var(--surface-panel)',
+                  borderColor: 'var(--accent-warning)',
+                  color: 'var(--accent-warning)',
+                }}
+              >
+                Propagating J₂ RK45…
+              </div>
+            )}
+
             {/* Structured Error Banner Stack (FR-17) */}
             {errors.length > 0 && (
               <div className="pointer-events-auto absolute right-3 top-3 z-30 flex max-w-sm flex-col gap-2">
@@ -206,6 +280,7 @@ export const App: React.FC = () => {
 
       <LessonsDrawer />
       <EducatorBuilderDrawer />
+      <PresetsTleDrawer />
       <ShareModal />
     </div>
   );

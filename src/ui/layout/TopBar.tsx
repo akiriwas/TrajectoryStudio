@@ -11,11 +11,15 @@ import {
   GraduationCap,
   Wrench,
   Share2,
+  Satellite,
+  Sparkles,
 } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 
 export const TopBar: React.FC = () => {
   const title = useTrajectoryStore((s) => s.doc.meta.title);
+  const mode = useTrajectoryStore((s) => s.doc.meta.mode);
+  const physicsModelId = useTrajectoryStore((s) => s.doc.physicsModelId);
   const theme = useTrajectoryStore((s) => s.viewport.theme);
   const presentationMode = useTrajectoryStore((s) => s.viewport.presentationMode);
   const groundTrackOpen = useTrajectoryStore((s) => s.viewport.groundTrackOpen);
@@ -30,8 +34,18 @@ export const TopBar: React.FC = () => {
   const setActiveDrawer = useTrajectoryStore((s) => s.setActiveDrawer);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
 
-  const toggleDrawer = (drawer: 'lessons' | 'educator' | 'share') => {
+  const toggleDrawer = (drawer: 'lessons' | 'educator' | 'presets' | 'share') => {
     setActiveDrawer(activeDrawer === drawer ? 'none' : drawer);
+  };
+
+  const isAdvanced = mode === 'advanced';
+
+  const handleToggleMode = () => {
+    const nextMode = isAdvanced ? 'basic' : 'advanced';
+    dispatch({ type: 'SET_MODE', mode: nextMode });
+    if (nextMode === 'basic' && activeDrawer === 'presets') {
+      setActiveDrawer('none');
+    }
   };
 
   return (
@@ -63,6 +77,60 @@ export const TopBar: React.FC = () => {
 
       {/* Right: Actions */}
       <div className="flex shrink-0 items-center gap-1.5">
+        {/* Progressive Disclosure Gate: Basic <-> Advanced Mode (FR-10) */}
+        <button
+          type="button"
+          onClick={handleToggleMode}
+          aria-pressed={isAdvanced}
+          data-testid="toggle-advanced-mode"
+          title="Toggle Basic vs. Advanced Mode (unlocks Real-World Presets, TLE/SGP4 & J₂ RK45)"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition-colors"
+          style={{
+            borderColor: isAdvanced ? 'var(--accent-warning)' : 'var(--border-subtle)',
+            background: isAdvanced
+              ? 'color-mix(in srgb, var(--accent-warning) 16%, transparent)'
+              : 'var(--surface-elevated)',
+            color: isAdvanced ? 'var(--accent-warning)' : 'var(--text-secondary)',
+          }}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>{isAdvanced ? 'Advanced' : 'Basic'}</span>
+          {isAdvanced && physicsModelId !== 'keplerian' && (
+            <span
+              className="rounded px-1 py-0.2 font-mono text-[10px]"
+              style={{
+                background: 'var(--bg-canvas)',
+                color: 'var(--accent-warning)',
+              }}
+            >
+              {physicsModelId === 'sgp4' ? 'SGP4' : 'J₂'}
+            </span>
+          )}
+        </button>
+
+        {isAdvanced && (
+          <button
+            type="button"
+            onClick={() => toggleDrawer('presets')}
+            aria-pressed={activeDrawer === 'presets'}
+            data-testid="btn-presets"
+            title="Real-World Orbit Presets, TLE / SGP4 Importer & Physics Engine"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors"
+            style={{
+              borderColor:
+                activeDrawer === 'presets' ? 'var(--accent-warning)' : 'var(--border-subtle)',
+              background:
+                activeDrawer === 'presets'
+                  ? 'color-mix(in srgb, var(--accent-warning) 18%, transparent)'
+                  : 'var(--surface-elevated)',
+              color: activeDrawer === 'presets' ? 'var(--accent-warning)' : 'var(--text-primary)',
+            }}
+          >
+            <Satellite className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">Presets / TLE</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => toggleDrawer('lessons')}
