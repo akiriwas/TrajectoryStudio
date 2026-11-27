@@ -1,0 +1,355 @@
+import * as THREE from 'three';
+import type { DerivedSimulationView } from '../../state/types';
+import type { SceneScaleContext } from '../scale';
+import { physicsToScene } from '../scale';
+import type { SceneThemePalette } from '../themePalette';
+import type { TrajectorySegment } from '../../physics/types';
+
+function segmentToPositions(segment: TrajectorySegment, ctx: SceneScaleContext): Float32Array {
+  const count = segment.samples.length / 7;
+  const arr = new Float32Array(count * 3);
+  const tmp = new THREE.Vector3();
+  for (let i = 0; i < count; i++) {
+    const off = i * 7;
+    physicsToScene(
+      [segment.samples[off + 1]!, segment.samples[off + 2]!, segment.samples[off + 3]!],
+      ctx,
+      tmp
+    );
+    arr[i * 3] = tmp.x;
+    arr[i * 3 + 1] = tmp.y;
+    arr[i * 3 + 2] = tmp.z;
+  }
+  return arr;
+}
+
+export class OrbitLines {
+  readonly group = new THREE.Group();
+
+  private readonly segmentGroup = new THREE.Group();
+  private readonly escapeArrowStart: THREE.Mesh;
+  private readonly escapeArrowEnd: THREE.Mesh;
+  private readonly escapeArrowMat: THREE.MeshBasicMaterial;
+
+  private readonly baselineGhostLine: THREE.Line;
+  private readonly baselineGhostMat: THREE.LineDashedMaterial;
+
+  private readonly pinnedGroup = new THREE.Group();
+
+  private readonly targetGhostLine: THREE.Line;
+  private readonly targetGhostMat: THREE.LineDashedMaterial;
+  private readonly targetSpacecraft: THREE.Mesh;
+  private readonly closestApproachLine: THREE.Line;
+
+  private readonly spacecraftGroup = new THREE.Group();
+  private readonly spacecraftCore: THREE.Mesh;
+  private readonly spacecraftHalo: THREE.Mesh;
+  private readonly spacecraftMat: THREE.MeshBasicMaterial;
+
+  private pickableSegmentLines: THREE.Line[] = [];
+
+  constructor() {
+    this.group.add(this.segmentGroup);
+
+    // Directional escape arrowheads for open (parabolic/hyperbolic) trajectories
+    const coneGeom = new THREE.ConeGeometry(0.09, 0.24, 12);
+    this.escapeArrowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    this.escapeArrowStart = new THREE.Mesh(coneGeom, this.escapeArrowMat);
+    this.escapeArrowEnd = new THREE.Mesh(coneGeom, this.escapeArrowMat);
+    this.escapeArrowStart.visible = false;
+    this.escapeArrowEnd.visible = false;
+    this.group.add(this.escapeArrowStart, this.escapeArrowEnd);
+
+    // Editing baseline ghost orbit (dashed)
+    this.baselineGhostMat = new THREE.LineDashedMaterial({
+      color: 0x94a3b8,
+      dashSize: 0.18,
+      gapSize: 0.12,
+      transparent: true,
+      opacity: 0.55,
+    });
+    this.baselineGhostLine = new THREE.Line(new THREE.BufferGeometry(), this.baselineGhostMat);
+    this.baselineGhostLine.visible = false;
+    this.baselineGhostLine.frustumCulled = false;
+    this.group.add(this.baselineGhostLine);
+
+    this.group.add(this.pinnedGroup);
+
+    // Lesson / Rendezvous Target Ghost + Moving Target + Closest Approach Line
+    this.targetGhostMat = new THREE.LineDashedMaterial({
+      color: 0xa78bfa,
+      dashSize: 0.2,
+      gapSize: 0.1,
+      transparent: true,
+      opacity: 0.8,
+    });
+    this.targetGhostLine = new THREE.Line(new THREE.BufferGeometry(), this.targetGhostMat);
+    this.targetGhostLine.visible = false;
+    this.targetGhostLine.frustumCulled = false;
+
+    this.targetSpacecraft = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.08, 0),
+      new THREE.MeshBasicMaterial({ color: 0xa78bfa })
+    );
+    this.targetSpacecraft.visible = false;
+
+    this.closestApproachLine = new THREE.Line(
+      new THREE.BufferGeometry(),
+      new THREE.LineDashedMaterial({
+        color: 0xa78bfa,
+        dashSize: 0.08,
+        gapSize: 0.06,
+      })
+    );
+    this.closestApproachLine.visible = false;
+    this.group.add(this.targetGhostLine, this.targetSpacecraft, this.closestApproachLine);
+
+    // Spacecraft beacon marker (octahedron core + ring halo)
+    this.spacecraftMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    this.spacecraftCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), this.spacecraftMat);
+    this.spacecraftHalo = new THREE.Mesh(
+      new THREE.RingGeometry(0.11, 0.145, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.75,
+      })
+    );
+    this.spacecraftGroup.add(this.spacecraftCore, this.spacecraftHalo);
+    this.group.add(this.spacecraftGroup);
+  }
+
+  /**
+   * Returns orbit segment lines ordered latest-segment-first so raycasting prioritizes
+   * predicted post-burn curves when chaining sequential maneuver nodes (Phase 1.5 §4.1).
+   */
+  getPickableSegmentLines(): THREE.Line[] {
+    return this.pickableSegmentLines;
+  }
+
+  update(
+    view: DerivedSimulationView,
+    ctx: SceneScaleContext,
+    palette: SceneThemePalette,
+    camera: THREE.Camera
+  ): void {
+    // Clear previous segment lines
+    while (this.segmentGroup.children.length > 0) {
+      const child = this.segmentGroup.children.pop() as THREE.Line;
+      child.geometry.dispose();
+      (child.material as THREE.Material).dispose();
+    }
+    this.pickableSegmentLines = [];
+
+    let lastPositions: Float32Array | null = null;
+    const lastSeg = view.segments[view.segments.length - 1] ?? view.activeSegment;
+
+    for (const seg of view.segments) {
+      const positions = segmentToPositions(seg, ctx);
+      if (seg === lastSeg) lastPositions = positions;
+
+      const isPredictedFuture = seg.segmentIndex > view.activeSegmentIndex;
+      const isPastSegment = seg.segmentIndex < view.activeSegmentIndex;
+      const segImpacts = seg.truncatedReason === 'impact';
+
+      let color = palette.activeOrbit;
+      if (segImpacts) {
+        color = palette.impactColor;
+      } else if (isPredictedFuture) {
+        color = palette.predictedOrbit;
+      } else if (isPastSegment) {
+        color = palette.ghostOrbit;
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+      let line: THREE.Line;
+      if (isPredictedFuture) {
+        const mat = new THREE.LineDashedMaterial({
+          color,
+          dashSize: 0.24,
+          gapSize: 0.1,
+          transparent: true,
+          opacity: 0.95,
+        });
+        line = new THREE.Line(geom, mat);
+        line.computeLineDistances();
+      } else {
+        const mat = new THREE.LineBasicMaterial({
+          color,
+          transparent: isPastSegment,
+          opacity: isPastSegment ? 0.38 : 1.0,
+        });
+        line = new THREE.Line(geom, mat);
+      }
+
+      line.frustumCulled = false;
+      line.userData = { segmentIndex: seg.segmentIndex };
+      this.segmentGroup.add(line);
+      this.pickableSegmentLines.push(line);
+    }
+
+    // Reverse order so raycasting prioritizes latest predicted segment first
+    this.pickableSegmentLines.reverse();
+
+    // Escape directional cones on latest segment if open
+    const isOpen = !lastSeg.isClosed;
+    const escapeColor =
+      lastSeg.truncatedReason === 'impact'
+        ? palette.impactColor
+        : lastSeg.segmentIndex > view.activeSegmentIndex
+          ? palette.predictedOrbit
+          : palette.activeOrbit;
+    this.escapeArrowMat.color.setHex(escapeColor);
+    this.escapeArrowStart.visible = isOpen;
+    this.escapeArrowEnd.visible = isOpen;
+    if (isOpen && lastPositions && lastPositions.length >= 6) {
+      const n = lastPositions.length / 3;
+      const pEnd = new THREE.Vector3(
+        lastPositions[(n - 1) * 3]!,
+        lastPositions[(n - 1) * 3 + 1]!,
+        lastPositions[(n - 1) * 3 + 2]!
+      );
+      const pPrev = new THREE.Vector3(
+        lastPositions[(n - 2) * 3]!,
+        lastPositions[(n - 2) * 3 + 1]!,
+        lastPositions[(n - 2) * 3 + 2]!
+      );
+      const dirEnd = pEnd.clone().sub(pPrev).normalize();
+      this.escapeArrowEnd.position.copy(pEnd);
+      this.escapeArrowEnd.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirEnd);
+
+      const pStart = new THREE.Vector3(lastPositions[0]!, lastPositions[1]!, lastPositions[2]!);
+      const pNext = new THREE.Vector3(lastPositions[3]!, lastPositions[4]!, lastPositions[5]!);
+      const dirStart = pNext.clone().sub(pStart).normalize();
+      this.escapeArrowStart.position.copy(pStart);
+      this.escapeArrowStart.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirStart);
+    }
+
+    // Editing baseline ghost orbit
+    if (view.baselineGhostSegment) {
+      this.baselineGhostLine.visible = true;
+      this.baselineGhostMat.color.setHex(palette.ghostOrbit);
+      this.baselineGhostMat.opacity = palette.ghostOpacity;
+      this.baselineGhostLine.geometry.dispose();
+      const gGeom = new THREE.BufferGeometry();
+      gGeom.setAttribute(
+        'position',
+        new THREE.BufferAttribute(segmentToPositions(view.baselineGhostSegment, ctx), 3)
+      );
+      this.baselineGhostLine.geometry = gGeom;
+      this.baselineGhostLine.computeLineDistances();
+    } else {
+      this.baselineGhostLine.visible = false;
+    }
+
+    // Pinned comparison ghosts
+    while (this.pinnedGroup.children.length > 0) {
+      const child = this.pinnedGroup.children.pop() as THREE.Line;
+      child.geometry.dispose();
+      (child.material as THREE.Material).dispose();
+    }
+    for (const pinned of view.pinnedGhostSegments) {
+      const gGeom = new THREE.BufferGeometry();
+      gGeom.setAttribute('position', new THREE.BufferAttribute(segmentToPositions(pinned.segment, ctx), 3));
+      const mat = new THREE.LineDashedMaterial({
+        color: palette.ghostOrbit,
+        dashSize: 0.16,
+        gapSize: 0.1,
+        transparent: true,
+        opacity: palette.ghostOpacity,
+      });
+      const line = new THREE.Line(gGeom, mat);
+      line.computeLineDistances();
+      line.frustumCulled = false;
+      this.pinnedGroup.add(line);
+    }
+
+    // Target ghost + moving rendezvous target + closest approach
+    if (view.targetGhostSegment) {
+      this.targetGhostLine.visible = true;
+      this.targetGhostMat.color.setHex(palette.targetOrbit);
+      this.targetGhostLine.geometry.dispose();
+      const tGeom = new THREE.BufferGeometry();
+      tGeom.setAttribute(
+        'position',
+        new THREE.BufferAttribute(segmentToPositions(view.targetGhostSegment, ctx), 3)
+      );
+      this.targetGhostLine.geometry = tGeom;
+      this.targetGhostLine.computeLineDistances();
+    } else {
+      this.targetGhostLine.visible = false;
+    }
+
+    if (view.targetCurrentState) {
+      this.targetSpacecraft.visible = true;
+      this.targetSpacecraft.position.copy(physicsToScene(view.targetCurrentState.r, ctx));
+      (this.targetSpacecraft.material as THREE.MeshBasicMaterial).color.setHex(palette.targetOrbit);
+    } else {
+      this.targetSpacecraft.visible = false;
+    }
+
+    if (view.closestApproach) {
+      this.closestApproachLine.visible = true;
+      const p1 = physicsToScene(view.closestApproach.chaserPos, ctx);
+      const p2 = physicsToScene(view.closestApproach.targetPos, ctx);
+      this.closestApproachLine.geometry.dispose();
+      this.closestApproachLine.geometry = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+      this.closestApproachLine.computeLineDistances();
+    } else {
+      this.closestApproachLine.visible = false;
+    }
+
+    // Spacecraft marker position + screen-constant sizing
+    const scPos = physicsToScene(view.currentState.r, ctx);
+    this.spacecraftGroup.position.copy(scPos);
+    this.updateCameraScale(camera);
+    this.spacecraftMat.color.setHex(
+      view.isImpactedNow ? palette.impactColor : palette.spacecraftColor
+    );
+    (this.spacecraftHalo.material as THREE.MeshBasicMaterial).color.setHex(
+      view.isImpactedNow ? palette.impactColor : palette.spacecraftColor
+    );
+  }
+
+  updateCameraScale(camera: THREE.Camera): void {
+    const camDist = camera.position.distanceTo(this.spacecraftGroup.position);
+    const markerScale = Math.max(0.45, Math.min(4.0, camDist * 0.12));
+    this.spacecraftGroup.scale.setScalar(markerScale);
+    this.spacecraftHalo.lookAt(camera.position);
+
+    if (this.targetSpacecraft.visible) {
+      const tDist = camera.position.distanceTo(this.targetSpacecraft.position);
+      this.targetSpacecraft.scale.setScalar(Math.max(0.45, Math.min(3.8, tDist * 0.11)));
+    }
+  }
+
+  dispose(): void {
+    while (this.segmentGroup.children.length > 0) {
+      const child = this.segmentGroup.children.pop() as THREE.Line;
+      child.geometry.dispose();
+      (child.material as THREE.Material).dispose();
+    }
+    this.escapeArrowStart.geometry.dispose();
+    this.escapeArrowMat.dispose();
+    this.baselineGhostLine.geometry.dispose();
+    this.baselineGhostMat.dispose();
+    this.targetGhostLine.geometry.dispose();
+    this.targetGhostMat.dispose();
+    this.targetSpacecraft.geometry.dispose();
+    (this.targetSpacecraft.material as THREE.Material).dispose();
+    this.closestApproachLine.geometry.dispose();
+    (this.closestApproachLine.material as THREE.Material).dispose();
+    while (this.pinnedGroup.children.length > 0) {
+      const child = this.pinnedGroup.children.pop() as THREE.Line;
+      child.geometry.dispose();
+      (child.material as THREE.Material).dispose();
+    }
+    this.spacecraftCore.geometry.dispose();
+    this.spacecraftHalo.geometry.dispose();
+    this.spacecraftMat.dispose();
+    (this.spacecraftHalo.material as THREE.Material).dispose();
+  }
+}

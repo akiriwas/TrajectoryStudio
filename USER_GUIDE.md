@@ -1,0 +1,156 @@
+# TrajectoryStudio — User & Operator Guide
+
+**TrajectoryStudio** is an interactive 3D orbital mechanics teaching workbench designed to build visual intuition for orbits, the 6 Classical Orbital Elements, and spacecraft trajectories—without the friction of a video game.
+
+> **Educational Simulation Only:** TrajectoryStudio is designed for learning and visualization—not for operational spacecraft navigation, flight dynamics, or collision avoidance.
+
+---
+
+## 1. Running TrajectoryStudio
+
+### Local Machine
+```bash
+cd /home/akiriwas/Projects/TrajectoryStudio
+npm install
+npm run dev
+```
+Open **`http://localhost:5173`** in Chrome, Firefox, Edge, or Safari.
+
+### Access from Another Machine on Your Network (LAN)
+Bind the dev server to all network interfaces with `--host`:
+```bash
+npm run dev -- --host
+```
+Vite prints your **Network** URL (e.g., `http://<your-lan-ip>:5173`). Open that URL from any other computer or tablet on the same Wi-Fi/LAN.
+- For the optimized production build over your network:
+  ```bash
+  npm run build
+  npm run preview -- --host
+  ```
+  Then open `http://<your-lan-ip>:4173`.
+- **Firewall note (Ubuntu/Linux):** If another device cannot connect, allow the port:
+  ```bash
+  sudo ufw allow 5173/tcp
+  ```
+
+---
+
+## 2. Navigating the 3D Viewport
+
+### Mouse Controls
+- **Left-drag:** Orbit camera around the target
+- **Scroll wheel:** Zoom in / out
+- **Right-drag** *(or Shift + Left-drag)*: Pan camera
+
+### Camera Presets (Top-Left Toolbar)
+- **3D:** Standard isometric 3D perspective (also shortcut **`R`**)
+- **Equator:** Edge-on view of the equatorial plane (great for seeing Inclination $i$)
+- **Polar:** Top-down view from above the North Pole (great for seeing RAAN $\Omega$ and orbital eccentricity $e$)
+- **Plane:** Looks straight down the orbital angular momentum vector $\vec{h}$ (face-on view of the ellipse)
+- **Chase:** Follows the moving spacecraft smoothly along its orbit
+
+---
+
+## 3. Exploring the 6 Classical Orbital Elements (Left Panel)
+
+Hover over or drag **any slider** on the left panel to **spotlight its exact 3D geometric angle, plane, or vector** in the viewport. You can also click any numeric box to type an exact value and press **`Enter`** (or **`Esc`** to cancel).
+
+| Element | Symbol | What It Controls | What Lights Up in 3D |
+| :--- | :---: | :--- | :--- |
+| **Semi-Major Axis** | $a$ | Overall **size & energy** of a closed orbit (larger $a$ = longer orbital period). Automatically switches to **Periapsis Radius ($r_p$)** for open escape trajectories ($e \ge 1$, where $a < 0$). | Line of Apsides (`Pe`–`Ap`), semi-major segment, orbital plane |
+| **Eccentricity** | $e$ | **Shape** of the orbit: `0` = circle, `0–1` = ellipse, `1` = parabolic escape, `> 1` = hyperbolic escape. Dragging past `1.0` holds periapsis $r_p$ fixed for a smooth transition. | Eccentricity vector $\vec{e}$ & Line of Apsides |
+| **Inclination** | $i$ | **Tilt** of the orbital plane relative to the equator (`0°` equatorial, `90°` polar, `> 90°` retrograde). | Equatorial plane, Orbital plane, dihedral arc $i$, angular momentum vector $\vec{h}$ |
+| **RAAN (Asc. Node)** | $\Omega$ | **Swivel** around the North–South axis: angle from Vernal Equinox ($\Upsilon$) to the Ascending Node (`AN`). | Vernal Equinox ray $\Upsilon$, Line of Nodes, equatorial arc $\Omega$ |
+| **Arg. of Periapsis** | $\omega$ | **Rotation inside the orbital plane**: angle from Ascending Node (`AN`) to Periapsis (`Pe`). | Line of Nodes, Line of Apsides, in-plane arc $\omega$ |
+| **True Anomaly** | $\nu$ | **Where the spacecraft is right now** measured from Periapsis (`Pe`). | Position vector $\vec{r}$, Velocity vector $\vec{v}$, in-plane arc $\nu$ |
+
+### Special Cases & Warnings
+- **Circular Orbit ($e \approx 0$):** Every point is equally close to Earth, so Periapsis and $\omega$ become geometrically undefined—TrajectoryStudio keeps controls stable and displays a brief explanatory note.
+- **Equatorial Orbit ($i \approx 0^\circ$ or $180^\circ$):** The orbit lies flat in the equatorial plane, so the Line of Nodes and $\Omega$ become undefined.
+- **Hyperbolic Escape ($e > 1$):** True anomaly $\nu$ cannot exceed the asymptote angle $\pm\nu_\infty = \pm\arccos(-1/e)$. If you drag $e$ past `1.0` while the spacecraft is near apoapsis, TrajectoryStudio automatically clamps $\nu$ inside the valid escape branch and displays escape arrowheads.
+- **Sub-Orbital / Impact:** If Periapsis altitude drops below `0 km`, the orbit turns red, marks the surface **Impact** point, and pauses playback if the spacecraft hits the surface.
+
+---
+
+## 4. KSP-Style Maneuver Planner & 3D Burn Gizmo
+
+Switch to the **Maneuvers** tab on the left dock—or simply **click anywhere along the 3D orbit curve**—to place an impulsive maneuver node!
+
+### Placing & Chaining Burn Nodes
+- **Click on Orbit:** Clicking any orbit places a node at the **next future passage** through that point. When a predicted post-burn trajectory (amber dashed curve) exists, clicking it chains a **second sequential burn** (ideal for building a 2-burn Hohmann transfer!).
+- **Quick-Add Buttons:** Click **`+ Pe`**, **`+ Ap`**, **`+ AN`**, **`+ DN`**, or **`+ Now`** in the Maneuvers tab to snap a node directly to Periapsis, Apoapsis, Ascending/Descending Node, or the spacecraft's current position.
+- **Stepping Orbits:** Use **`−1 Orbit`** / **`+1 Orbit`** or the **Burn Epoch** slider to move a burn forward or backward in time.
+
+### Dragging the 6-Axis VNB Gizmo (3D or Sliders)
+When a node is selected, its 6 orthogonal **VNB (KSP)** handles appear in 3D space (matched by precision sliders in the Maneuvers tab):
+- **Prograde / Retrograde** *(Green cones)*: Fires along/opposite your velocity vector—raises or lowers the **opposite side** of the orbit.
+- **Normal / Anti-Normal** *(Magenta triangles)*: Fires perpendicular to the orbital plane—tilts inclination (cheapest at Apoapsis!).
+- **Radial Out / Radial In** *(Cyan discs)*: Fires outward/inward in-plane perpendicular to velocity—rotates the orbit's orientation ($\omega$).
+- **Micro-Precision:** Hold **`Shift`** while dragging any 3D handle for $0.1\times$ fine-tuning.
+
+### Reversible Playback & Baking Burns
+- Press **`Space`** to animate your spacecraft right through planned burns—and **reverse time** or scrub backward across a burn to cleanly revert to the pre-burn orbit!
+- Click **Bake Burn** when you want to collapse executed/planned burns into a fresh baseline orbit (fully undoable with **`Ctrl + Z`**).
+
+---
+
+## 5. Live KaTeX Math Bridge, Deltas & 2D Ground Track
+
+- **Comparison Deltas (Right Panel):** Whenever a maneuver node is planned or a ghost orbit is pinned/active, the right panel automatically computes live **$\Delta Pe$, $\Delta Ap$, $\Delta T$, $\Delta i$, $\Delta e$, and $\Delta\varepsilon$**.
+- **Live Math Tab (Right Panel):** Click **Live Math** to inspect real-time KaTeX-rendered astrodynamics equations (Vis-Viva, Specific Energy, Kepler's 3rd Law, Angular Momentum, Polar Conic equation, and VNB vs. RTN flight-path angle notes) populated with live values from your orbit.
+- **Synchronized 2D Ground Track (`Ground Track` button or `G`):** Opens a collapsible equirectangular map at the bottom showing your sub-satellite point, visibility horizon circle, past track, configurable future tracks (`1×`–`3×` orbits), and pinned ghost ground tracks—100% offline with bundled coastlines. **Drag the horizontal divider bar** between the 3D view and Ground Track to resize their relative heights (or double-click it to reset).
+
+---
+
+## 6. Comparison Ghosts, Overlays & Time Controls
+
+- **Automatic Baseline Ghost:** Whenever you drag a slider, your original orbit stays visible as a **dashed ghost curve** until you release—making cause-and-effect unmistakable.
+- **Pin Comparison Ghosts:** Click **Pin Current** (bottom of the left panel) to snapshot up to 5 reference orbits and keep them overlaid while you experiment.
+- **Overlays Menu (Top-Left):** Switch between **Full Geometry** and **Minimal** presets, or toggle individual guides (Equatorial Plane, Orbital Plane fill, Vernal Equinox $\Upsilon$, Line of Nodes, Line of Apsides, Angle Arcs, $\vec{r}/\vec{v}$ vectors, $\vec{h}/\vec{e}$ vectors, and 3D Labels).
+- **Playback & Time Warp (Bottom Center):**
+  - **Play / Pause** (**`Space`**) animates the spacecraft and Earth's sidereal rotation.
+  - **Rewind / Fast-Forward** adjusts signed time-warp from `-5000×` (reverse time) to `+20000×`.
+  - **Reset Time** rewinds the clock to the initial epoch without losing your orbit edits.
+  - **Auto-Pause on Edit:** Dragging a slider while playing temporarily pauses the clock so the spacecraft never fights your drag, then resumes on release.
+
+---
+
+## 5. Classroom, Presentation & Print-Friendly Light Mode
+
+- **Light Diagram Mode (`Light` / `Dark` button in Top Bar):** Switches between **Mission-Control Dark Space** and **High-Contrast Print-Friendly Light Diagram Mode** (clean off-white paper background, dark technical ink lines, crisp labels—ideal for lecture slides, projectors, and lab reports).
+- **Presentation Mode (`Present` button or `P`):** Hides the left and right panels for an uncluttered full-screen 3D demonstration view.
+
+---
+
+## 6. Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| **`Space`** | Play / Pause simulation |
+| **`R`** | Reset camera to default 3D view |
+| **`G`** | Toggle Synchronized 2D Ground Track Map |
+| **`P`** | Toggle Presentation / Classroom Mode |
+| **`Ctrl + Z`** *(or `Cmd + Z`)* | Undo last edit (one full slider drag = 1 Undo step) |
+| **`Ctrl + Y`** *(or `Ctrl + Shift + Z`)* | Redo |
+| **`Enter` / `Esc`** | Commit or cancel typed value in a numeric input box |
+
+---
+
+## 7. Four Quick Experiments to Try Right Now
+
+1. **Watch Kepler's 2nd Law in Action:**
+   Set **Eccentricity ($e$)** to `0.60`, press **`Space`** to play, and watch the green velocity vector $\vec{v}$ and **Speed ($v$)** on the right panel surge dramatically as the spacecraft whips around **Periapsis (`Pe`)** and slows to a crawl at **Apoapsis (`Ap`)**.
+2. **Pin & Tilt:**
+   Click **Pin Current** to leave a dashed ghost of your orbit, then drag **Inclination ($i$)** to `90°` (Polar) and `150°` (Retrograde) while switching to the **Equator** camera preset.
+3. **Break Out to Hyperbolic Escape:**
+   Click **Pin Current**, then slowly drag **Eccentricity ($e$)** past `1.00` to `1.45`. Watch the ellipse stretch open into a hyperbola, notice how $a$ turns negative and $v_\infty$ appears, and press **`Ctrl + Z`** to snap back cleanly.
+4. **Understand Orbital Degeneracies:**
+   Drag **Eccentricity ($e$)** down to `0.000` (watch `Pe`/`Ap` disappear and read the $\omega$ note), then drag **Inclination ($i$)** to `0.0°` (watch `AN`/`DN` disappear and read the $\Omega$ note).
+
+---
+
+## 8. Roadmap & Upcoming Features
+
+- **Milestone 1 & 2 *(Current — Live)*:** Interactive 3D viewport, Universal Variable Kepler physics, 6 COE playground with hover spotlighting, KSP-style 3D VNB Maneuver Planner (click-orbit placement, 6-axis drag gizmo, multi-burn chaining, `±1 Orbit` stepping, reversible ledger playback & Bake), Live KaTeX Math Bridge, Comparison Deltas, and Synchronized Offline 2D Ground-Track Map.
+- **Milestone 3 *(Next)*:** 7 guided interactive lessons & challenges (including Phasing & Rendezvous), Educator Scenario Builder with control locks, and stateless URL / JSON sharing.
+- **Milestone 4 (Advanced Mode):** Real-world satellite presets, TLE / SGP4 propagator, $J_2$ oblateness precession (Web Worker), Earth–Moon & Solar System Patched Conics, and CR3BP / Lagrange Points ($L_1$–$L_5$).
