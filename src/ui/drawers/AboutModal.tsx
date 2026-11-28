@@ -8,6 +8,10 @@ import {
   User,
   Cpu,
   ShieldAlert,
+  Globe,
+  Mail,
+  Linkedin,
+  Code2,
 } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import { getReferenceUrl } from '../../reference/referenceData';
@@ -19,8 +23,12 @@ export const ABOUT_METADATA = {
   tagline: 'Interactive 3D Orbital Mechanics & Trajectory Visualization Teaching Workbench',
   authorName: 'Anton Kiriwas',
   authorRole: 'Creator & Author',
+  email: 'akiriwas@gmail.com',
+  websiteUrl: 'https://antonkiriwas.com',
+  websiteLabel: 'antonkiriwas.com',
+  linkedinUrl: 'https://www.linkedin.com/in/anton-kiriwas/',
   githubUrl: 'https://github.com/akiriwas/TrajectoryStudio',
-  githubHandle: 'github.com/akiriwas/TrajectoryStudio',
+  githubLabel: 'github.com/akiriwas/TrajectoryStudio',
   aiCreditTitle: 'Built with Google Gemini',
   aiCreditNote:
     'Co-developed with Google Gemini AI assistance across astrodynamics architecture, numerical solvers, 3D WebGL2 visualization, and interactive lessons.',
@@ -120,34 +128,81 @@ export const AboutModal: React.FC = () => {
               background: 'color-mix(in srgb, var(--accent-primary) 8%, var(--surface-elevated))',
             }}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <div
-                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border"
-                  style={{
-                    borderColor: 'var(--border-strong)',
-                    background: 'var(--bg-canvas)',
-                    color: 'var(--accent-primary)',
-                  }}
-                >
-                  <User className="h-4 w-4" />
+            <div className="flex items-start gap-3">
+              <div
+                className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  background: 'var(--bg-canvas)',
+                  color: 'var(--accent-primary)',
+                }}
+              >
+                <User className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                  {ABOUT_METADATA.authorRole}
                 </div>
-                <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                    {ABOUT_METADATA.authorRole}
-                  </div>
-                  <div className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
-                    {ABOUT_METADATA.authorName}
-                  </div>
+                <div className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
+                  {ABOUT_METADATA.authorName}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+                  <a
+                    href={ABOUT_METADATA.websiteUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border px-2 py-1 font-medium transition-opacity hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      background: 'var(--bg-canvas)',
+                      color: 'var(--accent-primary)',
+                    }}
+                  >
+                    <Globe className="h-3 w-3 shrink-0" />
+                    <span>{ABOUT_METADATA.websiteLabel}</span>
+                    <ExternalLink className="h-2.5 w-2.5 opacity-70" />
+                  </a>
+                  <a
+                    href={ABOUT_METADATA.linkedinUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border px-2 py-1 font-medium transition-opacity hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      background: 'var(--bg-canvas)',
+                      color: 'var(--accent-primary)',
+                    }}
+                  >
+                    <Linkedin className="h-3 w-3 shrink-0" />
+                    <span>LinkedIn</span>
+                    <ExternalLink className="h-2.5 w-2.5 opacity-70" />
+                  </a>
                   <a
                     href={ABOUT_METADATA.githubUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] hover:underline"
-                    style={{ color: 'var(--accent-primary)' }}
+                    className="inline-flex items-center gap-1 rounded-md border px-2 py-1 font-medium transition-opacity hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      background: 'var(--bg-canvas)',
+                      color: 'var(--text-primary)',
+                    }}
                   >
-                    <span>{ABOUT_METADATA.githubHandle}</span>
-                    <ExternalLink className="h-3 w-3" />
+                    <Code2 className="h-3 w-3 shrink-0" />
+                    <span>GitHub</span>
+                    <ExternalLink className="h-2.5 w-2.5 opacity-70" />
+                  </a>
+                  <a
+                    href={`mailto:${ABOUT_METADATA.email}`}
+                    className="inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[10px] transition-opacity hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      background: 'var(--bg-canvas)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <Mail className="h-3 w-3 shrink-0" />
+                    <span>{ABOUT_METADATA.email}</span>
                   </a>
                 </div>
               </div>

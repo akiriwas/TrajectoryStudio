@@ -71,7 +71,10 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
     await page.getByTestId('btn-about').click();
     await expect(page.getByTestId('about-modal')).toBeVisible();
     await expect(page.getByTestId('about-modal')).toContainText('Anton Kiriwas');
+    await expect(page.getByTestId('about-modal')).toContainText('antonkiriwas.com');
+    await expect(page.getByTestId('about-modal')).toContainText('akiriwas@gmail.com');
     await expect(page.getByTestId('about-modal')).toContainText('Google Gemini');
+    await page.screenshot({ path: 'test-results/about-modal.png' });
     await page.getByTestId('close-about-modal').click();
     await expect(page.getByTestId('about-modal')).toBeHidden();
 
