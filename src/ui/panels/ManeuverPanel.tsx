@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Flame,
   Trash2,
@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   AlertTriangle,
   Lock,
+  Crosshair,
+  Plus,
 } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import { computeDerivedView } from '../../state/selectors';
@@ -42,6 +44,10 @@ export const ManeuverPanel: React.FC = () => {
   const commitTransaction = useTrajectoryStore((s) => s.commitTransaction);
   const setActiveBurnAxis = useTrajectoryStore((s) => s.setActiveBurnAxis);
   const setSimTime = useTrajectoryStore((s) => s.setSimTime);
+
+  const [spawnLabel, setSpawnLabel] = useState('Target Station');
+  const [spawnAltKm, setSpawnAltKm] = useState(420);
+  const [spawnPhaseDeg, setSpawnPhaseDeg] = useState(20);
 
   const view = useMemo(
     () => computeDerivedView(doc, simTimeSec, baselineGhost),
@@ -401,6 +407,114 @@ export const ManeuverPanel: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Rendezvous Target Spawner (Sandbox LEO / Lunar Orbit) */}
+      {(doc.physicsModelId === 'keplerian' || doc.physicsModelId === 'patched_conics') &&
+        !doc.meta.activeLessonId && (
+          <div
+            className="space-y-2 rounded-lg border p-2.5 text-xs"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              background: 'var(--surface-elevated)',
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <Crosshair className="h-3.5 w-3.5" style={{ color: 'var(--accent-normal)' }} />
+                <span>Rendezvous Targets</span>
+              </div>
+              {(doc.rendezvousTargets?.length ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => dispatch({ type: 'CLEAR_RENDEZVOUS_TARGETS' })}
+                  className="text-[10px] hover:underline"
+                  style={{ color: 'var(--accent-danger)' }}
+                >
+                  Clear All
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+              <label className="col-span-2 block">
+                <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Target Name
+                </span>
+                <input
+                  type="text"
+                  value={spawnLabel}
+                  onChange={(e) => setSpawnLabel(e.target.value)}
+                  className="mt-0.5 w-full rounded border px-2 py-1 text-xs"
+                  style={{
+                    borderColor: 'var(--border-strong)',
+                    background: 'var(--bg-canvas)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </label>
+              <label className="block">
+                <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Alt (km)
+                </span>
+                <input
+                  type="number"
+                  min={50}
+                  max={50000}
+                  step={10}
+                  value={spawnAltKm}
+                  onChange={(e) => setSpawnAltKm(Number(e.target.value))}
+                  className="mt-0.5 w-full rounded border px-2 py-1 font-mono text-xs"
+                  style={{
+                    borderColor: 'var(--border-strong)',
+                    background: 'var(--bg-canvas)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </label>
+              <label className="block">
+                <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Phase (+Ahead °)
+                </span>
+                <input
+                  type="number"
+                  min={-180}
+                  max={180}
+                  step={5}
+                  value={spawnPhaseDeg}
+                  onChange={(e) => setSpawnPhaseDeg(Number(e.target.value))}
+                  className="mt-0.5 w-full rounded border px-2 py-1 font-mono text-xs"
+                  style={{
+                    borderColor: 'var(--border-strong)',
+                    background: 'var(--bg-canvas)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </label>
+            </div>
+
+            <button
+              type="button"
+              data-testid="spawn-rpo-target-btn"
+              onClick={() =>
+                dispatch({
+                  type: 'ADD_RENDEZVOUS_TARGET',
+                  label: `${spawnLabel} (${spawnAltKm} km)`,
+                  altitudeKm: spawnAltKm,
+                  phaseOffsetDeg: spawnPhaseDeg,
+                })
+              }
+              className="inline-flex w-full items-center justify-center gap-1 rounded-md border py-1.5 text-[11px] font-semibold"
+              style={{
+                borderColor: 'var(--accent-normal)',
+                background: 'color-mix(in srgb, var(--accent-normal) 14%, var(--bg-canvas))',
+                color: 'var(--accent-normal)',
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Spawn Co-Planar Target
+            </button>
+          </div>
+        )}
     </div>
   );
 };

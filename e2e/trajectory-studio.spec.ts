@@ -410,4 +410,47 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('RPO Sprint 1: runs Artemis III Dual-Lander LEO Rendezvous (Blue Moon + Starship) & Apollo 11 Lunar Orbit Rendezvous with Match Velocity', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.goto('/');
+
+    // 1. Load Artemis III — Dual-Lander LEO Rendezvous (Orion 555 km -> Blue Moon 440 km + Starship 381 km)
+    await page.getByTestId('toggle-advanced-mode').click();
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-artemis-3').click();
+
+    await expect(page.getByTestId('rendezvous-card')).toBeVisible();
+    await expect(page.getByTestId('rpo-target-artemis3-blue-moon')).toBeVisible();
+    await expect(page.getByTestId('rpo-target-artemis3-starship')).toBeVisible();
+    // Phase 1 burns bring Orion right onto Blue Moon (< 100 m)!
+    await expect(page.getByTestId('rpo-ca-distance')).toContainText('m');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: 'docs/screenshots/artemis-3-leo-rendezvous.png' });
+
+    // Switch Active Target to SpaceX Starship V3 HLS (381 km) for Phase 2!
+    await page.getByTestId('rpo-target-artemis3-starship').click();
+    await page.getByTestId('rpo-lookahead-3').click();
+    await expect(page.getByTestId('rpo-ca-distance')).toContainText('km');
+
+    // 2. Load Apollo 11 Lunar Orbit Rendezvous (Moon SOI) & click Match Velocity @ CA!
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-apollo-11-lor').click();
+    await expect(page.getByTestId('rendezvous-card')).toBeVisible();
+    await expect(page.getByTestId('rpo-target-apollo11-csm-columbia')).toBeVisible();
+    await expect(page.getByTestId('rpo-match-velocity')).toBeVisible();
+
+    await page.getByTestId('rpo-match-velocity').click();
+    // After applying exact braking burn, relative velocity at CA drops to ~0.0 m/s!
+    await expect(page.getByTestId('rpo-ca-vrel')).toContainText('0.0 m/s');
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

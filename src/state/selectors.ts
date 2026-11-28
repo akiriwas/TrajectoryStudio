@@ -25,6 +25,7 @@ import {
 import { computeEclipseAnalysis } from '../physics/ops/eclipse';
 import { evaluateStationTracking } from '../physics/ops/groundStations';
 import { computeDragDiagnostics } from '../physics/propagators/atmosphere';
+import { computeRendezvousAnalysis } from '../physics/rendezvous/analysis';
 import { isTleStale, parseTleText } from '../physics/validation/tleParser';
 import { norm } from '../physics/math/vec3';
 
@@ -126,26 +127,90 @@ export function computeDerivedView(
   simTimeSec: number,
   editingBaselineGhost: OrbitSnapshot | null,
   numericalCache: TrajectorySegment | null = null,
-  activeStationId: string | null = null
+  activeStationId: string | null = null,
+  activeTargetId: string | null = null,
+  rendezvousLookaheadOrbits = 2
 ): DerivedSimulationView {
-  const attachOps = (
-    base: Omit<DerivedSimulationView, 'dragDiagnostics' | 'eclipse' | 'stationTracking'>,
-    dragSegment: TrajectorySegment | null = null
-  ): DerivedSimulationView => ({
-    ...base,
-    dragDiagnostics:
-      doc.physicsModelId === 'j2_rk45' && doc.dragConfig?.enabled
-        ? computeDragDiagnostics(base.currentState, getBody(base.activeBodyId), doc.dragConfig, dragSegment ?? base.activeSegment)
-        : null,
-    eclipse: computeEclipseAnalysis(base.currentState, base.activeSegment, doc.bodySystemId),
-    stationTracking: evaluateStationTracking(
-      activeStationId,
-      base.currentState,
-      base.segments,
-      doc.bodySystemId,
-      simTimeSec
-    ),
+  // Collect all moving rendezvous targets (rendezvousTargets[] + legacy moving targetGhost)
+  const rawMovingTargets: OrbitSnapshot[] = [
+    ...(doc.rendezvousTargets ?? []),
+    ...(doc.targetGhost?.renderMovingTarget ? [doc.targetGhost] : []),
+  ];
+  const resolvedActiveTargetId =
+    rawMovingTargets.find((t) => t.id === activeTargetId)?.id ??
+    rawMovingTargets[0]?.id ??
+    null;
+
+  const rendezvousTargetsView = rawMovingTargets.map((snapshot) => {
+    const tgtBody = getBody(snapshot.state.bodyId);
+    const segment = keplerianPropagator.sampleTrajectory(snapshot.state, tgtBody);
+    const currentState = propagateUniversal(
+      snapshot.state,
+      simTimeSec - snapshot.state.epochSec,
+      tgtBody.mu
+    );
+    return {
+      snapshot,
+      segment,
+      currentState,
+      isActive: snapshot.id === resolvedActiveTargetId,
+    };
   });
+
+  const activeTargetEntry =
+    rendezvousTargetsView.find((t) => t.isActive) ?? rendezvousTargetsView[0] ?? null;
+
+  const attachOps = (
+    base: Omit<
+      DerivedSimulationView,
+      'rendezvousTargetsView' | 'rendezvous' | 'dragDiagnostics' | 'eclipse' | 'stationTracking'
+    >,
+    dragSegment: TrajectorySegment | null = null,
+    patchedChain?: PatchedConicsEvaluation
+  ): DerivedSimulationView => {
+    const canAnalyzeRpo =
+      activeTargetEntry !== null &&
+      (doc.physicsModelId === 'keplerian' || doc.physicsModelId === 'patched_conics');
+    const rendezvous = canAnalyzeRpo
+      ? computeRendezvousAnalysis({
+          chaserInitial: doc.initialState,
+          chaserLedger: doc.maneuverLedger,
+          targetId: activeTargetEntry.snapshot.id,
+          targetLabel: activeTargetEntry.snapshot.label,
+          targetInitial: activeTargetEntry.snapshot.state,
+          simTimeSec,
+          lookaheadOrbits: rendezvousLookaheadOrbits,
+          bodySystemId: doc.bodySystemId,
+          physicsModelId: doc.physicsModelId,
+          patchedChain,
+        })
+      : null;
+
+    return {
+      ...base,
+      targetCurrentState: base.targetCurrentState ?? activeTargetEntry?.currentState ?? null,
+      closestApproach: base.closestApproach ?? rendezvous?.closestApproach ?? null,
+      rendezvousTargetsView,
+      rendezvous,
+      dragDiagnostics:
+        doc.physicsModelId === 'j2_rk45' && doc.dragConfig?.enabled
+          ? computeDragDiagnostics(
+              base.currentState,
+              getBody(base.activeBodyId),
+              doc.dragConfig,
+              dragSegment ?? base.activeSegment
+            )
+          : null,
+      eclipse: computeEclipseAnalysis(base.currentState, base.activeSegment, doc.bodySystemId),
+      stationTracking: evaluateStationTracking(
+        activeStationId,
+        base.currentState,
+        base.segments,
+        doc.bodySystemId,
+        simTimeSec
+      ),
+    };
+  };
   const body: CelestialBody = getBody(doc.primaryBodyId);
 
   const baselineGhostSegment = editingBaselineGhost
@@ -213,28 +278,32 @@ export function computeDerivedView(
     const isImpactedNow = norm(prop.state.r) <= activeBody.radius;
     const hasFutureImpact = chain.segments.some((s) => s.truncatedReason === 'impact');
 
-    return attachOps({
-      currentState: prop.state,
-      activeBodyId: prop.state.bodyId,
-      elements,
-      activeSegmentIndex: prop.activeSegmentIndex,
-      activeSegment,
-      segments: chain.segments,
-      evaluatedNodes: chain.evaluatedNodes,
-      totalDvMps: chain.totalDvMps,
-      soiEvents: chain.soiEvents,
-      flybys: chain.flybys,
-      baselineGhostSegment,
-      pinnedGhostSegments,
-      targetGhostSegment: null,
-      targetCurrentState: null,
-      closestApproach: null,
-      isImpactedNow,
-      hasFutureImpact,
-      isTleStale: false,
-      j2Rates: null,
-      cr3bpDiagnostics: null,
-    });
+    return attachOps(
+      {
+        currentState: prop.state,
+        activeBodyId: prop.state.bodyId,
+        elements,
+        activeSegmentIndex: prop.activeSegmentIndex,
+        activeSegment,
+        segments: chain.segments,
+        evaluatedNodes: chain.evaluatedNodes,
+        totalDvMps: chain.totalDvMps,
+        soiEvents: chain.soiEvents,
+        flybys: chain.flybys,
+        baselineGhostSegment,
+        pinnedGhostSegments,
+        targetGhostSegment: null,
+        targetCurrentState: null,
+        closestApproach: null,
+        isImpactedNow,
+        hasFutureImpact,
+        isTleStale: false,
+        j2Rates: null,
+        cr3bpDiagnostics: null,
+      },
+      null,
+      chain
+    );
   }
 
   // 3. Numerical CR3BP / General N-Body Mode (RK45 & 4th-Order Yoshida Symplectic — M4c)

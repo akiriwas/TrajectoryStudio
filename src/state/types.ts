@@ -19,6 +19,7 @@ import type { Cr3bpDiagnostics } from '../physics/propagators/cr3bpNbody';
 import type { EclipseAnalysis } from '../physics/ops/eclipse';
 import type { StationTrackingSummary } from '../physics/ops/groundStations';
 import type { DragConfig, DragDiagnostics } from '../physics/propagators/atmosphere';
+import type { RendezvousAnalysis } from '../physics/rendezvous/analysis';
 
 export type LockKey =
   | 'coe.a'
@@ -97,6 +98,7 @@ export interface SimulationDocument {
   readonly maneuverLedger: readonly ManeuverNode[];
   readonly pinnedGhosts: readonly OrbitSnapshot[];
   readonly targetGhost?: OrbitSnapshot;
+  readonly rendezvousTargets?: readonly OrbitSnapshot[];
   readonly editorNominalAngles: NominalAngles;
 }
 
@@ -119,6 +121,8 @@ export interface RuntimeViewportState {
   cameraPresetNonce: number;
   focusBodyId: BodyId;
   activeStationId: string | null;
+  activeTargetId: string | null;
+  rendezvousLookaheadOrbits: number;
   overlays: OverlayVisibilityConfig;
   activeDrawer: 'none' | 'lessons' | 'educator' | 'presets' | 'share' | 'about';
   groundTrackOpen: boolean;
@@ -144,6 +148,13 @@ export interface DerivedSimulationView {
   readonly targetGhostSegment: TrajectorySegment | null;
   readonly targetCurrentState: StateVector | null;
   readonly closestApproach: ClosestApproachResult | null;
+  readonly rendezvousTargetsView: readonly {
+    readonly snapshot: OrbitSnapshot;
+    readonly segment: TrajectorySegment;
+    readonly currentState: StateVector;
+    readonly isActive: boolean;
+  }[];
+  readonly rendezvous: RendezvousAnalysis | null;
   readonly isImpactedNow: boolean;
   readonly hasFutureImpact: boolean;
   readonly isTleStale: boolean;
@@ -170,6 +181,15 @@ export type SimulationCommand =
   | { type: 'PIN_GHOST'; label?: string }
   | { type: 'CLEAR_GHOSTS' }
   | { type: 'REMOVE_GHOST'; id: string }
+  | {
+      type: 'ADD_RENDEZVOUS_TARGET';
+      label: string;
+      altitudeKm: number;
+      phaseOffsetDeg: number;
+      color?: string;
+    }
+  | { type: 'REMOVE_RENDEZVOUS_TARGET'; id: string }
+  | { type: 'CLEAR_RENDEZVOUS_TARGETS' }
   | { type: 'RESET_SCENARIO' }
   | { type: 'EXIT_LESSON' }
   | {

@@ -100,6 +100,7 @@ export const ScenarioV1Schema = z.object({
   maneuverLedger: z.array(maneuverNodeSchema).max(10),
   pinnedGhosts: z.array(orbitSnapshotSchema).max(5),
   targetGhost: orbitSnapshotSchema.optional(),
+  rendezvousTargets: z.array(orbitSnapshotSchema).max(4).optional(),
   editorNominalAngles: z.object({
     raan: finiteNum,
     argPeriapsis: finiteNum,
