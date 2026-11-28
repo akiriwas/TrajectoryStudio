@@ -18,13 +18,28 @@ export interface NumericalWorkerRequest {
 
 export type NumericalWorkerResponse =
   | {
+      readonly kind: 'boot';
+      readonly timestampMs: number;
+    }
+  | {
+      readonly kind: 'diagnostic';
+      readonly level: 'warn' | 'error';
+      readonly code: string;
+      readonly message: string;
+      readonly details?: Readonly<Record<string, unknown>>;
+      readonly stack?: string;
+    }
+  | {
+      readonly kind?: 'result';
       readonly jobId: number;
       readonly ok: true;
       readonly segment: TrajectorySegment;
       readonly elapsedMs: number;
     }
   | {
+      readonly kind?: 'result';
       readonly jobId: number;
       readonly ok: false;
       readonly error: StructuredAppError;
+      readonly stack?: string;
     };

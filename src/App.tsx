@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { X, Download } from 'lucide-react';
 import { useTrajectoryStore } from './state/store';
+import { downloadDiagnosticsLog, recordDiagnostic } from './diagnostics/logger';
 import { TopBar } from './ui/layout/TopBar';
 import { LeftDock } from './ui/panels/LeftDock';
 import { TelemetryPanel } from './ui/panels/TelemetryPanel';
@@ -161,6 +162,36 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  // Capture uncaught window errors & promise rejections into the diagnostics log
+  useEffect(() => {
+    const onError = (ev: ErrorEvent) => {
+      recordDiagnostic({
+        level: 'error',
+        source: 'app',
+        code: 'WINDOW_ERROR',
+        message: ev.message || 'Uncaught window error',
+        details: { filename: ev.filename, lineno: ev.lineno, colno: ev.colno },
+        stack: ev.error instanceof Error ? ev.error.stack : undefined,
+      });
+    };
+    const onRejection = (ev: PromiseRejectionEvent) => {
+      const reason = ev.reason;
+      recordDiagnostic({
+        level: 'error',
+        source: 'app',
+        code: 'UNHANDLED_REJECTION',
+        message: reason instanceof Error ? reason.message : String(reason),
+        stack: reason instanceof Error ? reason.stack : undefined,
+      });
+    };
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+  }, []);
+
   // Global keyboard shortcuts (ignoring active text inputs)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -238,11 +269,25 @@ export const App: React.FC = () => {
                       color: 'var(--text-primary)',
                     }}
                   >
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="font-semibold" style={{ color: 'var(--accent-danger)' }}>
                         {err.code}
                       </div>
                       <p style={{ color: 'var(--text-secondary)' }}>{err.message}</p>
+                      <button
+                        type="button"
+                        data-testid="download-diagnostics-from-error"
+                        onClick={() => downloadDiagnosticsLog()}
+                        className="mt-1.5 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+                        style={{
+                          borderColor: 'var(--border-strong)',
+                          background: 'var(--bg-canvas)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <Download className="h-3 w-3" />
+                        Download Diagnostics Log
+                      </button>
                     </div>
                     <button
                       type="button"
