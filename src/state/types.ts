@@ -120,7 +120,7 @@ export interface RuntimeViewportState {
   focusBodyId: BodyId;
   activeStationId: string | null;
   overlays: OverlayVisibilityConfig;
-  activeDrawer: 'none' | 'lessons' | 'educator' | 'presets' | 'share';
+  activeDrawer: 'none' | 'lessons' | 'educator' | 'presets' | 'share' | 'about';
   groundTrackOpen: boolean;
   groundTrackHeightPx: number;
   groundTrackFutureOrbits: number;

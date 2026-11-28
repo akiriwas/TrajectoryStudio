@@ -12,6 +12,7 @@ import { LessonsDrawer } from './ui/drawers/LessonsDrawer';
 import { EducatorBuilderDrawer } from './ui/drawers/EducatorBuilderDrawer';
 import { ShareModal } from './ui/drawers/ShareModal';
 import { PresetsTleDrawer } from './ui/drawers/PresetsTleDrawer';
+import { AboutModal } from './ui/drawers/AboutModal';
 import { numericalWorkerClient } from './workers/workerClient';
 import { getBody } from './physics/constants/bodies';
 import { stateVectorToElements } from './physics/kepler/coe';
@@ -310,6 +311,7 @@ export const App: React.FC = () => {
       <EducatorBuilderDrawer />
       <PresetsTleDrawer />
       <ShareModal />
+      <AboutModal />
     </div>
   );
 };
