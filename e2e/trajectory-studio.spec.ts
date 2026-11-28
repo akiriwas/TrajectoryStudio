@@ -465,4 +465,54 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('RPO Sprint 3: 3D Target LVLH Proximity Camera, CW 2-Burn Targeting, and Lesson 15 V-Bar Hop', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.goto('/');
+
+    // 1. Load 2:1 Safety Ellipse ("Football" Fly-Around) in Advanced Mode
+    await page.getByTestId('toggle-advanced-mode').click();
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-rpo-football').click();
+    await expect(page.getByTestId('rendezvous-card')).toBeVisible();
+    await expect(page.getByTestId('relative-motion-canvas')).toBeVisible();
+
+    // 2. Engage Floating-Origin 3D Target LVLH Proximity Camera (1 unit = 1 km, AE + KOS)
+    const lvlhBtn = page.getByTestId('btn-toggle-lvlh-3d');
+    await expect(lvlhBtn).toBeVisible();
+    await lvlhBtn.click();
+    await expect(lvlhBtn).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(550);
+    await page.screenshot({ path: 'docs/screenshots/rpo-3d-lvlh-prox.png' });
+
+    // 3. Apply Clohessy-Wiltshire 2-Burn Intercept (30 min transfer) -> closes inside < 1 km!
+    await expect(page.getByTestId('cw-targeting-box')).toBeVisible();
+    await page.getByTestId('cw-time-30').click();
+    await page.getByTestId('apply-cw-2burn').click();
+    await expect(page.getByTestId('rpo-ca-distance')).toContainText('m');
+    await expect(page.getByTestId('rpo-ca-distance')).not.toContainText('km');
+
+    // 4. Launch Lesson 15 (Proximity Ops: The Counter-Intuitive V-Bar Hop) & solve with -0.5 m/s Retrograde!
+    await page.getByTestId('btn-lessons').click();
+    await expect(page.getByTestId('launch-lesson-15-vbar-hop')).toBeVisible();
+    await page.getByTestId('launch-lesson-15-vbar-hop').click();
+    await expect(page.getByTestId('active-lesson-card')).toContainText('V-Bar Hop');
+    await expect(page.getByTestId('relative-motion-canvas')).toBeVisible();
+
+    await page.getByRole('tab', { name: /Maneuvers/i }).click();
+    const proInput = page.getByLabel('Prograde numeric value (m/s)');
+    await proInput.click();
+    await proInput.fill('-0.5');
+    await proInput.press('Enter');
+    await expect(page.getByTestId('lesson-complete-banner')).toBeVisible();
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

@@ -3,9 +3,10 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { StoreApi } from 'zustand';
 import type { TrajectoryStoreState } from '../../state/store';
-import { computeDerivedView } from '../../state/selectors';
+import { computeDerivedView, getMemoizedPatchedConicsChain } from '../../state/selectors';
 import { getBody } from '../../physics/constants/bodies';
 import { findNextPassageEpochOnSegment } from '../../physics/maneuvers/ledger';
+import { sampleRelativeTrajectory } from '../../physics/rendezvous/lvlh';
 import {
   createSystemScaleContext,
   localBodyDirToScene,
@@ -20,6 +21,7 @@ import { OpsOverlayLayer } from './OpsOverlayLayer';
 import { OrbitLines } from './OrbitLines';
 import { GeometricOverlays } from './GeometricOverlays';
 import { ManeuverGizmo, type GizmoHandleInfo } from './ManeuverGizmo';
+import { ProximityLvlhLayer } from './ProximityLvlhLayer';
 import { getOrbitalFrameBasis } from '../../physics/kepler/coe';
 import { getSystemRootBody, isEclipticSystem } from '../../physics/ephemeris/analytical';
 import type { CameraPresetId, DerivedSimulationView } from '../../state/types';
@@ -87,6 +89,7 @@ export class ViewportEngine {
   private readonly orbitLines = new OrbitLines();
   private readonly overlays = new GeometricOverlays();
   private readonly maneuverGizmo = new ManeuverGizmo();
+  private readonly proximityLvlhLayer = new ProximityLvlhLayer();
   private readonly raycaster = new THREE.Raycaster();
 
   private readonly resizeObserver: ResizeObserver;
@@ -155,6 +158,7 @@ export class ViewportEngine {
     this.scene.add(this.orbitLines.group);
     this.scene.add(this.overlays.group);
     this.scene.add(this.maneuverGizmo.group);
+    this.scene.add(this.proximityLvlhLayer.group);
 
     // Pointer interaction for VNB gizmo dragging & click-on-orbit node placement
     const dom = this.renderer.domElement;
@@ -392,7 +396,9 @@ export class ViewportEngine {
     const rootId = getSystemRootBody(doc.bodySystemId);
 
     let dist: number;
-    if (doc.bodySystemId === 'solar_system' && viewport.focusBodyId === 'sun') {
+    if (viewport.proxViewMode && this.proximityLvlhLayer.group.visible) {
+      dist = this.proximityLvlhLayer.getRecommendedCameraDistance();
+    } else if (doc.bodySystemId === 'solar_system' && viewport.focusBodyId === 'sun') {
       // Frame inner/outer Solar System encounters cleanly (Mars ~114 units, Jupiter ~389 units)
       const hasOuterTarget =
         view.soiEvents.some((e) => e.metadata?.toBody === 'jupiter') ||
@@ -547,6 +553,64 @@ export class ViewportEngine {
       this.sunLight.position.set(12, 6, 8);
     }
 
+    // Check if Floating-Origin 3D Target LVLH Proximity Mode is active (1 scene unit = 1 km around Target!)
+    const activeTargetEntry =
+      view.rendezvousTargetsView.find((t) => t.isActive) ?? view.rendezvousTargetsView[0] ?? null;
+    const isProx3D =
+      viewport.proxViewMode &&
+      activeTargetEntry !== null &&
+      (doc.physicsModelId === 'keplerian' || doc.physicsModelId === 'patched_conics');
+
+    if (isProx3D) {
+      const patchedChain =
+        doc.physicsModelId === 'patched_conics' ? getMemoizedPatchedConicsChain(doc) : undefined;
+      const relSeries = sampleRelativeTrajectory({
+        chaserInitial: doc.initialState,
+        chaserLedger: doc.maneuverLedger,
+        targetId: activeTargetEntry.snapshot.id,
+        targetLabel: activeTargetEntry.snapshot.label,
+        targetInitial: activeTargetEntry.snapshot.state,
+        simTimeSec: viewport.simTimeSec,
+        lookaheadOrbits: viewport.rendezvousLookaheadOrbits,
+        bodySystemId: doc.bodySystemId,
+        physicsModelId: doc.physicsModelId,
+        patchedChain,
+        closestApproachEpochSec: view.rendezvous?.closestApproach.epochSec ?? null,
+      });
+
+      this.bodyMesh.group.visible = false;
+      this.multiBodyLayer.group.visible = false;
+      this.opsLayer.group.visible = false;
+      this.orbitLines.group.visible = false;
+      this.overlays.group.visible = false;
+      this.maneuverGizmo.group.visible = false;
+
+      this.controls.minDistance = 0.08; // 80 meters docking zoom!
+      this.controls.maxDistance = 600;
+      this.proximityLvlhLayer.update(
+        relSeries,
+        viewport.theme,
+        viewport.overlays.labels,
+        this.camera,
+        this.viewportHeightPx
+      );
+
+      if (viewport.cameraPresetNonce !== this.lastCameraPresetNonce) {
+        this.lastCameraPresetNonce = viewport.cameraPresetNonce;
+        if (this.lastCameraPresetNonce > 0) {
+          this.applyCameraPreset(viewport.cameraPreset);
+        }
+      }
+      return;
+    }
+
+    // Restore standard planet/multi-body 3D view
+    this.proximityLvlhLayer.update(null, viewport.theme, false, this.camera, this.viewportHeightPx);
+    this.bodyMesh.group.visible = true;
+    this.orbitLines.group.visible = true;
+    this.maneuverGizmo.group.visible = true;
+    this.controls.minDistance = 1.12;
+
     if (viewport.cameraPresetNonce !== this.lastCameraPresetNonce) {
       this.lastCameraPresetNonce = viewport.cameraPresetNonce;
       if (this.lastCameraPresetNonce > 0) {
@@ -658,6 +722,7 @@ export class ViewportEngine {
     this.maneuverGizmo.updateCameraScale(this.camera, this.viewportHeightPx);
     this.multiBodyLayer.updateCameraScale(this.camera, this.viewportHeightPx);
     this.opsLayer.updateCameraScale(this.camera, this.viewportHeightPx);
+    this.proximityLvlhLayer.updateCameraScale(this.camera, this.viewportHeightPx);
     this.renderer.render(this.scene, this.camera);
     this.labelRenderer.render(this.scene, this.camera);
   };
@@ -683,6 +748,7 @@ export class ViewportEngine {
     this.orbitLines.dispose();
     this.overlays.dispose();
     this.maneuverGizmo.dispose();
+    this.proximityLvlhLayer.dispose();
     this.starfield.geometry.dispose();
     (this.starfield.material as THREE.Material).dispose();
     this.renderer.dispose();

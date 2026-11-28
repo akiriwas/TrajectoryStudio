@@ -123,6 +123,7 @@ export interface RuntimeViewportState {
   activeStationId: string | null;
   activeTargetId: string | null;
   rendezvousLookaheadOrbits: number;
+  proxViewMode: boolean;
   overlays: OverlayVisibilityConfig;
   activeDrawer: 'none' | 'lessons' | 'educator' | 'presets' | 'share' | 'about';
   groundTrackOpen: boolean;
@@ -178,6 +179,14 @@ export type SimulationCommand =
   | { type: 'UPDATE_MANEUVER_NODE'; id: string; dvVnb?: Vec3; burnEpochSec?: number; label?: string }
   | { type: 'STEP_MANEUVER_ORBIT'; id: string; deltaOrbits: 1 | -1 }
   | { type: 'DELETE_MANEUVER_NODE'; id: string }
+  | {
+      type: 'APPLY_CW_TWO_BURN';
+      burn1EpochSec: number;
+      burn1DvVnb: Vec3;
+      burn2EpochSec: number;
+      burn2DvVnb: Vec3;
+      targetLabel: string;
+    }
   | { type: 'BAKE_EXECUTED_BURNS' }
   | { type: 'PIN_GHOST'; label?: string }
   | { type: 'CLEAR_GHOSTS' }

@@ -37,6 +37,7 @@ export interface LessonDefinition {
   /** Applied on lesson launch; NEVER overrides accessibility/theme preferences (Round-2 Fix #5) */
   readonly workspaceDefaults: {
     readonly groundTrackOpen?: boolean;
+    readonly openRelativePlot?: boolean;
     readonly overlayPreset?: 'full' | 'minimal';
     readonly cameraPreset?: CameraPresetId;
     readonly recommendedTimeWarp?: number;
@@ -1240,6 +1241,268 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
           targetText: '≤ 1,300 m/s',
           currentText: `${Math.round(view.totalDvMps)} m/s`,
           passed: view.totalDvMps > 400 && view.totalDvMps <= 1_300,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 14 (Advanced): Artemis III — Dual-Lander LEO Rendezvous (Orion -> SpaceX Starship HLS)
+  {
+    id: 'lesson-14-artemis-3-rpo',
+    number: 14,
+    title: 'Artemis III: Orion → Starship HLS LEO Rendezvous',
+    difficulty: 'Advanced',
+    summary: 'Undock Orion from Blue Moon (440 km) and execute a 2-burn Hohmann descent & braking maneuver to dock with SpaceX Starship HLS (381 km) at 33° inclination!',
+    steps: [
+      'You are in Orion at 440 km LEO (i = 33°) just after undocking from Blue Moon. SpaceX Starship V3 HLS orbits 59 km lower at 381 km!',
+      'Open the Maneuvers tab: select the pre-placed "Phase 2 De-Boost" node and dial Retrograde (negative Prograde, ~−17 m/s) until Orion’s perigee touches Starship’s 381 km orbit and Closest Approach drops below 5 km!',
+      'Add a 2nd braking burn at Closest Approach ("+ Pe" or click the post-burn orbit) and fire Retrograde (~−17 m/s) to match Starship’s velocity (< 10 m/s) within a 120 m/s Δv budget!',
+    ],
+    hints: [
+      'Because Starship is 59 km LOWER than Orion, a 2-burn Hohmann descent uses two small Retrograde burns: Burn #1 (~−16.8 m/s at T+5m) drops your perigee to 381 km, and Burn #2 (~−16.9 m/s at 381 km perigee, ~46.4 min later) circularizes right onto Starship!',
+      'Watch the Rendezvous & Intercept card on the right: once Closest Approach reads < 5 km after Burn #1, click "+ Pe" to drop your braking burn right at the 381 km intercept point!',
+    ],
+    workspaceDefaults: {
+      openRelativePlot: true,
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 100,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      const incRad = 33.0 * DEG_TO_RAD;
+      const raanRad = 25.0 * DEG_TO_RAD;
+      const rOrion = EARTH.radius + 440_000;
+      const rStarship = EARTH.radius + 381_000;
+      const wOrion = Math.sqrt(EARTH.mu / (rOrion ** 3));
+      const wStarship = Math.sqrt(EARTH.mu / (rStarship ** 3));
+
+      const burn1Epoch = 300;
+      const aTrans = 0.5 * (rOrion + rStarship);
+      const tTrans = Math.PI * Math.sqrt((aTrans ** 3) / EARTH.mu);
+      const burn2Epoch = burn1Epoch + tTrans;
+      const nuArrival = wOrion * burn1Epoch + Math.PI;
+      const starshipNu0 =
+        (((nuArrival - wStarship * burn2Epoch) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+
+      const orionInitial = elementsToStateVector(
+        {
+          semiMajorAxis: rOrion,
+          eccentricity: 0,
+          inclination: incRad,
+          raan: raanRad,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      const starshipInitial = elementsToStateVector(
+        {
+          semiMajorAxis: rStarship,
+          eccentricity: 0,
+          inclination: incRad,
+          raan: raanRad,
+          argPeriapsis: 0,
+          trueAnomaly: starshipNu0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-14-artemis-3-rpo',
+          title: 'Lesson 14: Artemis III — Orion → Starship HLS Rendezvous',
+          instructions:
+            'Plan a 2-burn Retrograde Hohmann descent from 440 km down to SpaceX Starship HLS (381 km, i = 33°): intercept < 5.0 km, brake to v_rel < 10 m/s, total Δv ≤ 120 m/s!',
+          mode: 'advanced',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-14-artemis-3-rpo',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: orionInitial,
+        maneuverLedger: [
+          {
+            id: 'l14-deboost',
+            burnEpochSec: burn1Epoch,
+            dvVnb: [0, 0, 0],
+            label: 'Phase 2 De-Boost',
+          },
+        ],
+        pinnedGhosts: [],
+        rendezvousTargets: [
+          {
+            id: 'l14-starship-hls',
+            label: 'Starship V3 HLS (381 km)',
+            state: starshipInitial,
+            physicsModelId: 'keplerian',
+            color: '#c084fc',
+            renderMovingTarget: true,
+          },
+        ],
+        editorNominalAngles: { raan: raanRad, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view) {
+      const caKm = view.rendezvous
+        ? view.rendezvous.closestApproach.distanceMeters / 1000
+        : Number.POSITIVE_INFINITY;
+      const vRelMps = view.rendezvous
+        ? view.rendezvous.closestApproach.relativeSpeedMps
+        : Number.POSITIVE_INFINITY;
+      const nodeCount = view.evaluatedNodes.length;
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'ca',
+          label: 'Starship Closest Approach',
+          targetText: '< 5.0 km',
+          currentText: Number.isFinite(caKm) ? `${caKm.toFixed(2)} km` : '—',
+          passed: caKm < 5.0,
+        },
+        {
+          id: 'vrel',
+          label: 'Docking Relative Speed (v_rel)',
+          targetText: '< 10.0 m/s',
+          currentText: Number.isFinite(vRelMps) ? `${vRelMps.toFixed(1)} m/s` : '—',
+          passed: vRelMps < 10.0,
+        },
+        {
+          id: 'burns',
+          label: '2-Burn Transfer + Brake',
+          targetText: '≥ 2 Burns · ≤ 120 m/s',
+          currentText: `${nodeCount} burn(s) · ${view.totalDvMps.toFixed(1)} m/s`,
+          passed: nodeCount >= 2 && view.totalDvMps > 15 && view.totalDvMps <= 120,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 15 (Advanced): Proximity Ops — The Counter-Intuitive V-Bar Hop
+  {
+    id: 'lesson-15-vbar-hop',
+    number: 15,
+    title: 'Proximity Ops: The Counter-Intuitive V-Bar Hop',
+    difficulty: 'Advanced',
+    summary: 'Discover why tapping the brakes (Retrograde!) moves you FORWARD toward a space station in the V-Bar / R-Bar relative motion plot!',
+    steps: [
+      'You are station-keeping 8.0 km behind a 420 km LEO station on the V-Bar (notice the yellow dot sitting still at V = −8.0 km, R = 0 in the bottom V-Bar / R-Bar plot!).',
+      'Open Maneuvers and select the pre-placed "V-Bar Hop Burn" node. First try adding +1 m/s Prograde (toward the station!)—watch in shock as your trajectory arcs UP and BACKWARD away from the station!',
+      'Now reverse course: dial a gentle RETROGRADE burn (negative Prograde, e.g. −0.5 m/s) or Radial-In hop to close within < 1.5 km of the station using ≤ 15 m/s Δv!',
+    ],
+    hints: [
+      'Orbital mechanics paradox: firing Retrograde drops your orbit slightly lower, making your orbital period shorter so you loop underneath the station and arrive right at V-Bar = 0 one orbit later!',
+      'Try setting Prograde to −0.5 m/s on the V-Bar Hop Burn node—just half a meter per second brings you straight across 8 km right onto the station!',
+    ],
+    workspaceDefaults: {
+      openRelativePlot: true,
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 100,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      const aRef = EARTH.radius + 420_000;
+      const incRad = 51.64 * DEG_TO_RAD;
+      const raanRad = 30 * DEG_TO_RAD;
+      // Target is 8 km ahead of Chaser on the exact same circular 420 km orbit
+      const phaseRad = 8_000 / aRef;
+
+      const chaserInitial = elementsToStateVector(
+        {
+          semiMajorAxis: aRef,
+          eccentricity: 0,
+          inclination: incRad,
+          raan: raanRad,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      const targetInitial = elementsToStateVector(
+        {
+          semiMajorAxis: aRef,
+          eccentricity: 0,
+          inclination: incRad,
+          raan: raanRad,
+          argPeriapsis: 0,
+          trueAnomaly: phaseRad,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-15-vbar-hop',
+          title: 'Lesson 15: Proximity Ops — The Counter-Intuitive V-Bar Hop',
+          instructions:
+            'You are parked 8.0 km behind the station on the V-Bar. Use the pre-placed "V-Bar Hop Burn" node (≤ 15 m/s) to close within < 1.5 km — watch the V-Bar / R-Bar plot to see why braking moves you forward!',
+          mode: 'advanced',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-15-vbar-hop',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: chaserInitial,
+        maneuverLedger: [
+          {
+            id: 'l15-vbar-hop',
+            burnEpochSec: 60,
+            dvVnb: [0, 0, 0],
+            label: 'V-Bar Hop Burn',
+          },
+        ],
+        pinnedGhosts: [],
+        rendezvousTargets: [
+          {
+            id: 'l15-station',
+            label: 'Target Station (420 km)',
+            state: targetInitial,
+            physicsModelId: 'keplerian',
+            color: '#c084fc',
+            renderMovingTarget: true,
+          },
+        ],
+        editorNominalAngles: { raan: raanRad, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view) {
+      const caMeters = view.rendezvous
+        ? view.rendezvous.closestApproach.distanceMeters
+        : Number.POSITIVE_INFINITY;
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'close',
+          label: 'Close Inside Approach Corridor',
+          targetText: '< 1.50 km',
+          currentText: Number.isFinite(caMeters)
+            ? caMeters < 1000
+              ? `${Math.round(caMeters)} m`
+              : `${(caMeters / 1000).toFixed(2)} km`
+            : '—',
+          passed: caMeters < 1_500,
+        },
+        {
+          id: 'dv',
+          label: 'Gentle Proximity Burn Budget',
+          targetText: '0.1 – 15.0 m/s',
+          currentText: `${view.totalDvMps.toFixed(2)} m/s`,
+          passed: view.totalDvMps >= 0.1 && view.totalDvMps <= 15.0,
         },
       ];
       return { criteria, allPassed: criteria.every((c) => c.passed) };

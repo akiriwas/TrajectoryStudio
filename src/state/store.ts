@@ -154,6 +154,7 @@ export interface TrajectoryStoreState {
   setActiveStationId: (stationId: string | null) => void;
   setActiveTargetId: (targetId: string | null) => void;
   setRendezvousLookaheadOrbits: (orbits: number) => void;
+  setProxViewMode: (enabled: boolean) => void;
   setOverlay: <K extends keyof OverlayVisibilityConfig>(key: K, value: OverlayVisibilityConfig[K]) => void;
   applyOverlayPreset: (preset: 'full' | 'minimal') => void;
   toggleGroundTrack: () => void;
@@ -265,6 +266,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
           seedDoc.rendezvousTargets?.[0]?.id ??
           (seedDoc.targetGhost?.renderMovingTarget ? seedDoc.targetGhost.id : null),
         rendezvousLookaheadOrbits: 2,
+        proxViewMode: false,
         overlays: DEFAULT_OVERLAYS,
         activeDrawer: 'none',
         groundTrackOpen: false,
@@ -685,6 +687,52 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
               return true;
             }
 
+            case 'APPLY_CW_TWO_BURN': {
+              if (
+                doc.meta.locks.includes('maneuvers.all') ||
+                doc.meta.locks.includes('maneuvers.add')
+              ) {
+                pushError(
+                  makeError(
+                    'user_input',
+                    'CONTROL_LOCKED',
+                    'Adding maneuver nodes is locked by this scenario.'
+                  )
+                );
+                return false;
+              }
+              if (doc.maneuverLedger.length + 2 > MAX_MANEUVER_NODES) {
+                pushError(
+                  makeError(
+                    'user_input',
+                    'MAX_MANEUVER_NODES',
+                    `Need 2 free maneuver slots (max ${MAX_MANEUVER_NODES}). Delete an older node first.`
+                  )
+                );
+                return false;
+              }
+              const minEpoch = doc.initialState.epochSec;
+              const shortTgt = command.targetLabel.split(' ')[0] ?? 'Target';
+              const n1: ManeuverNode = {
+                id: `cw1-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                burnEpochSec: Math.max(minEpoch, command.burn1EpochSec),
+                dvVnb: clampDv(command.burn1DvVnb),
+                label: `CW Depart → ${shortTgt}`,
+              };
+              const n2: ManeuverNode = {
+                id: `cw2-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                burnEpochSec: Math.max(n1.burnEpochSec + 1, command.burn2EpochSec),
+                dvVnb: clampDv(command.burn2DvVnb),
+                label: `CW Brake @ ${shortTgt}`,
+              };
+              applyDocumentMutation({
+                ...doc,
+                maneuverLedger: [...doc.maneuverLedger, n1, n2],
+              });
+              set((s) => ({ viewport: { ...s.viewport, selectedNodeId: n1.id } }));
+              return true;
+            }
+
             case 'BAKE_EXECUTED_BURNS': {
               if (doc.maneuverLedger.length === 0) return false;
               const body = getBody(doc.primaryBodyId);
@@ -964,6 +1012,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                   timeWarp: nextWarp,
                   selectedNodeId: null,
                   focusBodyId: nextRoot,
+                  proxViewMode: false,
                   cameraFrame: nextSystem === 'earth_moon_cr3bp' ? 'corotating' : 'inertial',
                   cameraPreset: 'free',
                   cameraPresetNonce: s.viewport.cameraPresetNonce + 1,
@@ -1231,6 +1280,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                     activeTargetId:
                       loaded.rendezvousTargets?.[0]?.id ??
                       (loaded.targetGhost?.renderMovingTarget ? loaded.targetGhost.id : null),
+                    proxViewMode: false,
                     cameraFrame:
                       loaded.bodySystemId === 'earth_moon_cr3bp' ? 'corotating' : 'inertial',
                     cameraPreset: shouldReframe ? 'free' : s.viewport.cameraPreset,
@@ -1433,6 +1483,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
             viewport: {
               ...s.viewport,
               focusBodyId: bodyId,
+              proxViewMode: false,
               cameraPreset: 'free',
               cameraPresetNonce: s.viewport.cameraPresetNonce + 1,
             },
@@ -1464,6 +1515,17 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
           viewport: {
             ...s.viewport,
             rendezvousLookaheadOrbits: clamped,
+          },
+        }));
+      },
+
+      setProxViewMode(enabled) {
+        set((s) => ({
+          viewport: {
+            ...s.viewport,
+            proxViewMode: enabled,
+            cameraPreset: 'free',
+            cameraPresetNonce: s.viewport.cameraPresetNonce + 1,
           },
         }));
       },
