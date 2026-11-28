@@ -108,9 +108,9 @@ describe('M3 Scenario Schema v1, URL Sharing Codec & Startup Precedence', () => 
   });
 });
 
-describe('All 13 Guided Interactive Lessons (Core L1–L7 & Advanced L8–L13) — Start Unsolved & Pass When Physically Solved', () => {
-  it('loads all 13 lessons cleanly in unsolved state', () => {
-    expect(GUIDED_LESSONS.length).toBe(13);
+describe('All 15 Guided Interactive Lessons (Core L1–L7 & Advanced L8–L15) — Start Unsolved & Pass When Physically Solved', () => {
+  it('loads all 15 lessons cleanly in unsolved state', () => {
+    expect(GUIDED_LESSONS.length).toBe(15);
     for (const lesson of GUIDED_LESSONS) {
       const doc = lesson.createDocument();
       const view = computeDerivedView(doc, doc.initialState.epochSec, null);
@@ -286,5 +286,47 @@ describe('All 13 Guided Interactive Lessons (Core L1–L7 & Advanced L8–L13) �
     const view = computeDerivedView(store.getState().doc, doc0.initialState.epochSec, null);
     const ev = lesson13.evaluate(view, store.getState().doc, CELESTIAL_BODIES.moon);
     expect(ev.allPassed).toBe(true);
+  });
+
+  it('Lesson 14 (Artemis III Orion -> Starship HLS LEO Rendezvous) passes with 2-burn Hohmann descent', () => {
+    const lesson14 = GUIDED_LESSONS[13]!;
+    const doc0 = lesson14.createDocument();
+    const store = createTrajectoryStore(doc0);
+    const burn1Id = doc0.maneuverLedger[0]!.id;
+
+    const r1 = EARTH.radius + 440_000;
+    const r2 = EARTH.radius + 381_000;
+    const aTrans = 0.5 * (r1 + r2);
+    const tTrans = Math.PI * Math.sqrt((aTrans ** 3) / EARTH.mu);
+    const dv1 = Math.sqrt(EARTH.mu * (2 / r1 - 1 / aTrans)) - Math.sqrt(EARTH.mu / r1);
+    const dv2 = Math.sqrt(EARTH.mu / r2) - Math.sqrt(EARTH.mu * (2 / r2 - 1 / aTrans));
+
+    store.getState().dispatch({ type: 'UPDATE_MANEUVER_NODE', id: burn1Id, dvVnb: [dv1, 0, 0] });
+    store.getState().dispatch({
+      type: 'ADD_MANEUVER_NODE',
+      burnEpochSec: doc0.maneuverLedger[0]!.burnEpochSec + tTrans,
+      dvVnb: [dv2, 0, 0],
+      label: 'Starship Docking Brake',
+    });
+
+    const view = computeDerivedView(store.getState().doc, 0, null);
+    const ev = lesson14.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+    expect(view.rendezvous!.closestApproach.distanceMeters).toBeLessThan(100);
+    expect(view.rendezvous!.closestApproach.relativeSpeedMps).toBeLessThan(0.5);
+  });
+
+  it('Lesson 15 (V-Bar Hop) passes with a gentle -0.5 m/s Retrograde hop burn', () => {
+    const lesson15 = GUIDED_LESSONS[14]!;
+    const doc0 = lesson15.createDocument();
+    const store = createTrajectoryStore(doc0);
+    const hopId = doc0.maneuverLedger[0]!.id;
+
+    store.getState().dispatch({ type: 'UPDATE_MANEUVER_NODE', id: hopId, dvVnb: [-0.5, 0, 0] });
+
+    const view = computeDerivedView(store.getState().doc, 0, null);
+    const ev = lesson15.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+    expect(view.rendezvous!.closestApproach.distanceMeters).toBeLessThan(500);
   });
 });

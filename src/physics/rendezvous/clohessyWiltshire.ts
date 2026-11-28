@@ -1,4 +1,9 @@
-import type { Vec3 } from '../types';
+import type { StateVector, Vec3 } from '../types';
+import { getBody } from '../constants/bodies';
+import { add, scale } from '../math/vec3';
+import { bciToVnb, applyImpulsiveBurn } from '../frames/vnb';
+import { propagateUniversal } from '../kepler/universal';
+import { computeLvlhBasis, computeLvlhRelativeState } from './lvlh';
 
 export interface CwState {
   /** [R-Bar (x), V-Bar (y), C-Bar (z)] in meters */
@@ -112,6 +117,76 @@ export function solveCwTwoBurnIntercept(
   return {
     dv1Ric,
     dv2Ric,
+    dv1MagMps,
+    dv2MagMps,
+    totalDvMps: dv1MagMps + dv2MagMps,
+    transferTimeSec,
+  };
+}
+
+export interface CwTwoBurnVnbPlan {
+  readonly burn1EpochSec: number;
+  readonly burn1DvVnb: Vec3;
+  readonly burn2EpochSec: number;
+  readonly burn2DvVnb: Vec3;
+  readonly dv1MagMps: number;
+  readonly dv2MagMps: number;
+  readonly totalDvMps: number;
+  readonly transferTimeSec: number;
+}
+
+/**
+ * Computes an executable 2-burn VNB maneuver pair (Departure at chaserState.epochSec +
+ * Braking at epochSec + transferTimeSec) using the Clohessy–Wiltshire targeting equations
+ * projected cleanly from Target LVLH/RIC into BCI and then Chaser VNB!
+ */
+export function computeCwTwoBurnVnbPlan(
+  chaserState: StateVector,
+  targetState: StateVector,
+  transferTimeSec: number
+): CwTwoBurnVnbPlan | null {
+  if (chaserState.bodyId !== targetState.bodyId) return null;
+  const body = getBody(targetState.bodyId);
+  const rT = Math.hypot(targetState.r[0], targetState.r[1], targetState.r[2]);
+  if (rT <= body.radius) return null;
+  const n = Math.sqrt(body.mu / (rT * rT * rT));
+
+  const rel0 = computeLvlhRelativeState(chaserState, targetState);
+  const cw = solveCwTwoBurnIntercept(
+    [rel0.rBarMeters, rel0.vBarMeters, rel0.cBarMeters],
+    [rel0.rDotMps, rel0.vDotMps, rel0.cDotMps],
+    n,
+    transferTimeSec
+  );
+  if (!cw) return null;
+
+  // Convert Burn 1 from Target LVLH/RIC -> BCI -> Chaser VNB
+  const basis1 = computeLvlhBasis(targetState);
+  const dv1Bci = add(
+    add(scale(basis1.rHat, cw.dv1Ric[0]), scale(basis1.iHat, cw.dv1Ric[1])),
+    scale(basis1.cHat, cw.dv1Ric[2])
+  );
+  const burn1DvVnb = bciToVnb(dv1Bci, chaserState);
+
+  // Propagate nonlinearly to arrival epoch so Burn 2 matches the true nonlinear Target velocity!
+  const chaserPost1 = applyImpulsiveBurn(chaserState, burn1DvVnb);
+  const chaserArrival = propagateUniversal(chaserPost1, transferTimeSec, body.mu);
+  const targetArrival = propagateUniversal(targetState, transferTimeSec, body.mu);
+  const dv2Bci: Vec3 = [
+    targetArrival.v[0] - chaserArrival.v[0],
+    targetArrival.v[1] - chaserArrival.v[1],
+    targetArrival.v[2] - chaserArrival.v[2],
+  ];
+  const burn2DvVnb = bciToVnb(dv2Bci, chaserArrival);
+
+  const dv1MagMps = Math.hypot(burn1DvVnb[0], burn1DvVnb[1], burn1DvVnb[2]);
+  const dv2MagMps = Math.hypot(burn2DvVnb[0], burn2DvVnb[1], burn2DvVnb[2]);
+
+  return {
+    burn1EpochSec: chaserState.epochSec,
+    burn1DvVnb,
+    burn2EpochSec: chaserState.epochSec + transferTimeSec,
+    burn2DvVnb,
     dv1MagMps,
     dv2MagMps,
     totalDvMps: dv1MagMps + dv2MagMps,

@@ -2,7 +2,8 @@ export type ReferenceCategory =
   | 'Equations'
   | 'Orbital Variables & Telemetry'
   | 'The 6 Orbital Elements'
-  | 'Maneuver Reference Frames';
+  | 'Maneuver Reference Frames'
+  | 'Rendezvous & Proximity Operations (RPO)';
 
 export interface ReferenceVariableLink {
   readonly symbolTex: string;
@@ -29,6 +30,7 @@ export const REFERENCE_CATEGORIES: readonly ReferenceCategory[] = [
   'Orbital Variables & Telemetry',
   'The 6 Orbital Elements',
   'Maneuver Reference Frames',
+  'Rendezvous & Proximity Operations (RPO)',
 ];
 
 export const REFERENCE_ENTRIES: readonly ReferenceEntry[] = [
@@ -353,19 +355,96 @@ export const REFERENCE_ENTRIES: readonly ReferenceEntry[] = [
     ],
     relatedIds: ['flight-path-angle', 'specific-energy', 'inclination'],
   },
+  // ===================== RENDEZVOUS & PROXIMITY OPERATIONS =====================
   {
     id: 'lvlh-frame',
-    category: 'Maneuver Reference Frames',
-    title: 'LVLH / RIC Frame (V-Bar, R-Bar & C-Bar)',
+    category: 'Rendezvous & Proximity Operations (RPO)',
+    title: 'LVLH / RIC Frame (Target-Centered Coordinate System)',
     symbolTex: String.raw`(\hat{R},\,\hat{I},\,\hat{C})`,
     formulaTex: String.raw`\hat{R} = \frac{\vec{r}_t}{\|\vec{r}_t\|}, \qquad \hat{C} = \frac{\vec{r}_t \times \vec{v}_t}{\|\vec{r}_t \times \vec{v}_t\|}, \qquad \hat{I} = \hat{C} \times \hat{R}`,
-    units: 'meters / km relative to Target',
-    summary: 'The rotating local coordinate frame centered on a Target spacecraft (like the ISS or Blue Moon) used for Rendezvous & Proximity Operations (RPO).',
+    units: 'meters / km relative to Target (0, 0, 0)',
+    summary: 'The rotating Local Vertical, Local Horizontal (LVLH / RIC) frame centered on a Target spacecraft (ISS, Blue Moon, Starship) used for all Rendezvous & Proximity Operations.',
     plainEnglish:
-      'Instead of watching two spacecraft race around Earth at 7.7 km/s, mission controllers lock onto the Target at (0, 0, 0). R-Bar (+R̂) points radially upward away from the planet, V-Bar (+Î) points forward along the target’s orbital velocity, and C-Bar (+Ĉ) points out-of-plane perpendicular to the orbit.',
+      'Watching two spacecraft race around Earth at 7.7 km/s makes small relative separations impossible to judge in inertial space. Mission Control instead locks the origin (0, 0, 0) onto the Target spacecraft and rotates the axes once per orbit: R-Bar (+R̂, Local Vertical) points radially outward away from the planet, V-Bar (+Î, Local Horizontal) points forward along the Target’s velocity, and C-Bar (+Ĉ, Cross-Track) points perpendicular to the Target’s orbital plane.',
     intuitionTip:
-      'In the 2D V-Bar / R-Bar plot, staying below the target (−R-Bar) makes you drift forward (+V-Bar) automatically—while climbing above (+R-Bar) makes you drift backward (−V-Bar)!',
-    relatedIds: ['clohessy-wiltshire', 'vnb-frame', 'orbital-period'],
+      'Think of sitting in a window of the ISS looking forward along your orbit: straight ahead is +V-Bar, straight behind is −V-Bar, straight up toward deep space is +R-Bar, straight down toward Earth is −R-Bar, and straight out the side windows is ±C-Bar!',
+    variables: [
+      { symbolTex: String.raw`\hat{I}`, name: 'V-Bar (Along-Track / Velocity Vector)', targetId: 'v-bar' },
+      { symbolTex: String.raw`\hat{R}`, name: 'R-Bar (Radial / Radius Vector)', targetId: 'r-bar' },
+      { symbolTex: String.raw`\hat{C}`, name: 'C-Bar (Cross-Track / Out-of-Plane)', targetId: 'c-bar' },
+    ],
+    relatedIds: ['v-bar', 'r-bar', 'c-bar', 'approach-ellipsoid-kos', 'clohessy-wiltshire'],
+  },
+  {
+    id: 'v-bar',
+    category: 'Rendezvous & Proximity Operations (RPO)',
+    title: 'V-Bar (Velocity Vector / Along-Track Axis)',
+    symbolTex: String.raw`\pm\text{V-Bar}\;(\hat{I})`,
+    formulaTex: String.raw`y = (\vec{r}_c - \vec{r}_t) \cdot \hat{I}, \qquad \dot{y}_{\text{co-elliptic}} \approx -\frac{3}{2}\,n\,x`,
+    units: 'meters / km (+ ahead, − behind)',
+    summary: 'The horizontal axis pointing along the Target spacecraft’s orbital velocity vector (+V-Bar ahead of the Target, −V-Bar trailing behind it).',
+    plainEnglish:
+      '“V-Bar” is NASA shorthand for the Velocity vector bar (written +V-Bar ahead of the target and −V-Bar behind it). Because every point along the V-Bar lies at the same orbital altitude and period as the Target (for a circular target orbit), a chaser can park motionless anywhere along the V-Bar with zero fuel—making ±V-Bar the standard station-keeping and docking corridor for Crew Dragon, Soyuz, and Orion.',
+    intuitionTip:
+      'The famous V-Bar Braking Paradox: if you are parked behind a station (−V-Bar) and fire Prograde (+V-Bar) straight toward it, you gain energy, climb into a HIGHER, SLOWER orbit (+R-Bar), and curve UP and BACKWARD away from the station! To hop forward along the V-Bar, fire a tiny Retrograde burn—you dip briefly below (−R-Bar) into a faster orbit and swing straight forward onto the target (try Lesson 15!).',
+    variables: [
+      { symbolTex: 'y', name: 'V-Bar along-track separation (+ ahead, − behind)', targetId: 'v-bar' },
+      { symbolTex: 'x', name: 'R-Bar radial separation (+ above, − below)', targetId: 'r-bar' },
+      { symbolTex: 'n', name: 'Target mean motion √(μ/r³)', targetId: 'orbital-period' },
+    ],
+    relatedIds: ['r-bar', 'lvlh-frame', 'approach-ellipsoid-kos', 'clohessy-wiltshire'],
+  },
+  {
+    id: 'r-bar',
+    category: 'Rendezvous & Proximity Operations (RPO)',
+    title: 'R-Bar (Radius Vector / Radial Axis)',
+    symbolTex: String.raw`\pm\text{R-Bar}\;(\hat{R})`,
+    formulaTex: String.raw`x = (\vec{r}_c - \vec{r}_t) \cdot \hat{R}, \qquad \ddot{x} = 2n\dot{y} + 3n^2 x`,
+    units: 'meters / km (+ zenith/above, − nadir/below)',
+    summary: 'The vertical axis pointing radially outward from the planet’s center through the Target (+R-Bar above/zenith, −R-Bar below/nadir toward the planet).',
+    plainEnglish:
+      '“R-Bar” is NASA shorthand for the Radius vector bar. Because lower orbits travel faster and have shorter periods than higher orbits, staying below the Target (−R-Bar) causes a Chaser to steadily overtake it (+V-Bar drift), while sitting above (+R-Bar) makes the Chaser fall steadily behind (−V-Bar drift).',
+    intuitionTip:
+      'Why did the Space Shuttle, Cygnus, and HTV approach the ISS straight up the −R-Bar from below? Passive Natural Braking! As you climb upward from below, Coriolis acceleration naturally slows your upward closing speed—if your thrusters fail completely, orbital mechanics gently bends your trajectory backward and safely clear of the station with zero collision risk!',
+    variables: [
+      { symbolTex: 'x', name: 'R-Bar radial offset (+ above, − below)', targetId: 'r-bar' },
+      { symbolTex: 'y', name: 'V-Bar along-track offset', targetId: 'v-bar' },
+      { symbolTex: 'n', name: 'Target mean motion √(μ/r³)', targetId: 'orbital-period' },
+    ],
+    relatedIds: ['v-bar', 'lvlh-frame', 'approach-ellipsoid-kos', 'clohessy-wiltshire'],
+  },
+  {
+    id: 'c-bar',
+    category: 'Rendezvous & Proximity Operations (RPO)',
+    title: 'C-Bar (Cross-Track / Out-of-Plane Axis)',
+    symbolTex: String.raw`\pm\text{C-Bar}\;(\hat{C})`,
+    formulaTex: String.raw`z = (\vec{r}_c - \vec{r}_t) \cdot \hat{C}, \qquad \ddot{z} + n^2 z = 0`,
+    units: 'meters / km (+ along orbital normal ĥ)',
+    summary: 'The out-of-plane axis perpendicular to the Target’s orbital plane, measuring inclination (Δi) and nodal (ΔΩ) mismatch.',
+    plainEnglish:
+      'In linearized relative motion, cross-track (C-Bar) motion is completely decoupled from in-plane V-Bar and R-Bar motion—it behaves like a simple pendulum oscillating back and forth across C = 0 once every orbital period (crossing the Target’s orbital plane twice per orbit).',
+    intuitionTip:
+      'Always match orbital planes (zero out C-Bar wobble with a Normal / Anti-Normal burn at the plane crossing) before attempting final proximity docking. In the 2D V-Bar / R-Bar plot, watch the live C: readout in the header—if it turns amber (> 500 m), switch to 3D LVLH Prox to see your out-of-plane tilt!',
+    variables: [
+      { symbolTex: 'z', name: 'C-Bar out-of-plane offset', targetId: 'c-bar' },
+      { symbolTex: String.raw`\hat{C}`, name: 'Target orbital angular momentum direction', targetId: 'angular-momentum' },
+      { symbolTex: 'n', name: 'Target mean motion √(μ/r³)', targetId: 'orbital-period' },
+    ],
+    relatedIds: ['lvlh-frame', 'v-bar', 'r-bar', 'inclination'],
+  },
+  {
+    id: 'approach-ellipsoid-kos',
+    category: 'Rendezvous & Proximity Operations (RPO)',
+    title: 'Approach Ellipsoid (AE), Keep-Out Sphere (KOS) & 2:1 Safety Ellipse',
+    symbolTex: String.raw`4\times 2\,\text{km AE}\;\cdot\;200\,\text{m KOS}`,
+    formulaTex: String.raw`\left(\frac{y}{2000\,\text{m}}\right)^2 + \left(\frac{x}{1000\,\text{m}}\right)^2 + \left(\frac{z}{1000\,\text{m}}\right)^2 \le 1`,
+    units: 'meters / km around Target',
+    summary: 'NASA’s standard ISS/Gateway proximity safety volumes and the fuel-free 2:1 “Football” fly-around ellipse rendered in TrajectoryStudio’s 2D & 3D LVLH views.',
+    plainEnglish:
+      'Every visiting spacecraft approaching the International Space Station or Lunar Gateway obeys two nested safety volumes centered on the Target: (1) the 4 km × 2 km × 2 km Approach Ellipsoid (AE)—elongated 2:1 along the V-Bar to mirror natural orbital mechanics—which requires explicit Flight Director “Go” before crossing; and (2) the 200 m radius Keep-Out Sphere (KOS), which may only be entered inside narrow, actively monitored docking corridors.',
+    intuitionTip:
+      'Load the “2:1 Safety Ellipse (Football Fly-Around)” preset! Matching the Target’s exact semi-major axis (so your period is identical) with a tiny eccentricity mismatch creates a closed 2:1 ellipse (2× wider along V-Bar than R-Bar) that loops passively around the station forever outside the Approach Ellipsoid—using zero propellant!',
+    relatedIds: ['v-bar', 'r-bar', 'lvlh-frame', 'clohessy-wiltshire'],
   },
   {
     id: 'clohessy-wiltshire',
@@ -380,12 +459,12 @@ export const REFERENCE_ENTRIES: readonly ReferenceEntry[] = [
     intuitionTip:
       'Why does burning Prograde (+V-Bar) toward a station make you move UP and BACKWARD? Because +ẏ immediately triggers an upward Coriolis force (+2nẏ in ẍ) that lifts you into a higher, slower orbit!',
     variables: [
-      { symbolTex: 'x', name: 'R-Bar radial offset', targetId: 'lvlh-frame' },
-      { symbolTex: 'y', name: 'V-Bar along-track offset', targetId: 'lvlh-frame' },
-      { symbolTex: 'z', name: 'C-Bar cross-track offset', targetId: 'lvlh-frame' },
+      { symbolTex: 'x', name: 'R-Bar radial offset', targetId: 'r-bar' },
+      { symbolTex: 'y', name: 'V-Bar along-track offset', targetId: 'v-bar' },
+      { symbolTex: 'z', name: 'C-Bar cross-track offset', targetId: 'c-bar' },
       { symbolTex: 'n', name: 'Target mean motion', targetId: 'orbital-period' },
     ],
-    relatedIds: ['lvlh-frame', 'vnb-frame', 'kepler-third-law'],
+    relatedIds: ['v-bar', 'r-bar', 'c-bar', 'lvlh-frame', 'approach-ellipsoid-kos'],
   },
 ];
 

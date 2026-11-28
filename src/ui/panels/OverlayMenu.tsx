@@ -37,14 +37,21 @@ export const OverlayMenu: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [stationMenuOpen, setStationMenuOpen] = useState(false);
   const bodySystemId = useTrajectoryStore((s) => s.doc.bodySystemId);
+  const physicsModelId = useTrajectoryStore((s) => s.doc.physicsModelId);
+  const hasMovingTargets = useTrajectoryStore(
+    (s) =>
+      (s.doc.rendezvousTargets?.length ?? 0) > 0 || Boolean(s.doc.targetGhost?.renderMovingTarget)
+  );
   const cameraPreset = useTrajectoryStore((s) => s.viewport.cameraPreset);
   const cameraFrame = useTrajectoryStore((s) => s.viewport.cameraFrame);
   const focusBodyId = useTrajectoryStore((s) => s.viewport.focusBodyId);
+  const proxViewMode = useTrajectoryStore((s) => s.viewport.proxViewMode);
   const activeStationId = useTrajectoryStore((s) => s.viewport.activeStationId);
   const overlays = useTrajectoryStore((s) => s.viewport.overlays);
   const setCameraPreset = useTrajectoryStore((s) => s.setCameraPreset);
   const setCameraFrame = useTrajectoryStore((s) => s.setCameraFrame);
   const setFocusBody = useTrajectoryStore((s) => s.setFocusBody);
+  const setProxViewMode = useTrajectoryStore((s) => s.setProxViewMode);
   const setActiveStationId = useTrajectoryStore((s) => s.setActiveStationId);
   const setOverlay = useTrajectoryStore((s) => s.setOverlay);
   const applyOverlayPreset = useTrajectoryStore((s) => s.applyOverlayPreset);
@@ -122,6 +129,28 @@ export const OverlayMenu: React.FC = () => {
             );
           })}
         </div>
+      )}
+
+      {/* Floating-Origin 3D Target LVLH Proximity Mode Toggle (RPO Sprint 3) */}
+      {hasMovingTargets && (physicsModelId === 'keplerian' || physicsModelId === 'patched_conics') && (
+        <button
+          type="button"
+          data-testid="btn-toggle-lvlh-3d"
+          aria-pressed={proxViewMode}
+          onClick={() => setProxViewMode(!proxViewMode)}
+          title="Lock 3D floating-origin camera onto active Target spacecraft in its rotating LVLH frame (1 unit = 1 km, zero jitter down to 80 m)"
+          className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold shadow-md backdrop-blur transition-colors"
+          style={{
+            background: proxViewMode
+              ? 'color-mix(in srgb, var(--accent-normal) 22%, var(--surface-panel))'
+              : 'var(--surface-panel)',
+            borderColor: proxViewMode ? 'var(--accent-normal)' : 'var(--border-subtle)',
+            color: proxViewMode ? 'var(--accent-normal)' : 'var(--text-primary)',
+          }}
+        >
+          <Crosshair className="h-3.5 w-3.5" />
+          <span>{proxViewMode ? '3D LVLH Prox (ON)' : '3D LVLH Prox'}</span>
+        </button>
       )}
 
       {/* Inertial vs. Co-Rotating Frame Toggle (CR3BP Mode — M4c) */}

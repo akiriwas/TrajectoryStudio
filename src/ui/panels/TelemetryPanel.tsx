@@ -13,6 +13,7 @@ import { computeDerivedView } from '../../state/selectors';
 import { getBody, CELESTIAL_BODIES, RAD_TO_DEG } from '../../physics/constants/bodies';
 import type { BodyId } from '../../physics/types';
 import { computeOrbitDeltas } from '../../physics/maneuvers/analytics';
+import { computeCwTwoBurnVnbPlan } from '../../physics/rendezvous/clohessyWiltshire';
 import { getReferenceUrl } from '../../reference/referenceData';
 import { MathFormula } from '../components/MathFormula';
 import { ActiveLessonCard } from './ActiveLessonCard';
@@ -102,6 +103,7 @@ function formatSigned(val: number, decimals: number, unit: string): string {
 
 export const TelemetryPanel: React.FC = () => {
   const [rightTab, setRightTab] = useState<'intuition' | 'math'>('intuition');
+  const [cwTransferMin, setCwTransferMin] = useState<number>(45);
   const doc = useTrajectoryStore((s) => s.doc);
   const simTimeSec = useTrajectoryStore((s) => s.viewport.simTimeSec);
   const baselineGhost = useTrajectoryStore((s) => s.viewport.editingBaselineGhost);
@@ -113,12 +115,14 @@ export const TelemetryPanel: React.FC = () => {
   const activeStationId = useTrajectoryStore((s) => s.viewport.activeStationId);
   const activeTargetId = useTrajectoryStore((s) => s.viewport.activeTargetId);
   const rendezvousLookaheadOrbits = useTrajectoryStore((s) => s.viewport.rendezvousLookaheadOrbits);
+  const proxViewMode = useTrajectoryStore((s) => s.viewport.proxViewMode);
   const earthShadowOn = useTrajectoryStore((s) => s.viewport.overlays.earthShadow);
   const setFocusBody = useTrajectoryStore((s) => s.setFocusBody);
   const setCameraFrame = useTrajectoryStore((s) => s.setCameraFrame);
   const setSimTime = useTrajectoryStore((s) => s.setSimTime);
   const setActiveTargetId = useTrajectoryStore((s) => s.setActiveTargetId);
   const setRendezvousLookaheadOrbits = useTrajectoryStore((s) => s.setRendezvousLookaheadOrbits);
+  const setProxViewMode = useTrajectoryStore((s) => s.setProxViewMode);
   const openRelativeMotionPlot = useTrajectoryStore((s) => s.openRelativeMotionPlot);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
 
@@ -143,6 +147,12 @@ export const TelemetryPanel: React.FC = () => {
   const peAltKm = (coe.periapsisRadius - body.radius) / 1000;
   const apAltKm = coe.apoapsisRadius !== null ? (coe.apoapsisRadius - body.radius) / 1000 : null;
   const curAltKm = (coe.currentRadius - body.radius) / 1000;
+
+  const cwPlan = useMemo(() => {
+    if (!view.rendezvous || !view.targetCurrentState) return null;
+    if (view.rendezvous.currentRangeMeters > 250_000) return null;
+    return computeCwTwoBurnVnbPlan(view.currentState, view.targetCurrentState, cwTransferMin * 60);
+  }, [view.rendezvous, view.currentState, view.targetCurrentState, cwTransferMin]);
 
   const comparison = useMemo(() => {
     const lastSeg = view.segments[view.segments.length - 1];
@@ -318,12 +328,17 @@ export const TelemetryPanel: React.FC = () => {
             }}
           >
             <div className="flex items-center justify-between gap-2">
-              <span
-                className="text-[11px] font-bold uppercase tracking-wider"
+              <a
+                href={getReferenceUrl('lvlh-frame')}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open R-Bar, V-Bar & LVLH Rendezvous Guide in new tab"
+                className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider hover:underline"
                 style={{ color: 'var(--accent-normal)' }}
               >
-                Rendezvous & Intercept
-              </span>
+                <span>Rendezvous & Intercept</span>
+                <ExternalLink className="h-2.5 w-2.5 opacity-80" />
+              </a>
               {view.rendezvous && (
                 <div className="flex items-center gap-0.5 font-mono text-[10px]">
                   {[1, 2, 3, 5].map((orb) => {
@@ -462,6 +477,21 @@ export const TelemetryPanel: React.FC = () => {
                   </button>
                   <button
                     type="button"
+                    data-testid="rpo-toggle-3d-lvlh"
+                    onClick={() => setProxViewMode(!proxViewMode)}
+                    className="rounded border px-2 py-1 text-[10px] font-semibold"
+                    style={{
+                      borderColor: proxViewMode ? 'var(--accent-prograde)' : 'var(--border-strong)',
+                      background: proxViewMode
+                        ? 'color-mix(in srgb, var(--accent-prograde) 16%, var(--bg-canvas))'
+                        : 'var(--bg-canvas)',
+                      color: proxViewMode ? 'var(--accent-prograde)' : 'var(--text-primary)',
+                    }}
+                  >
+                    {proxViewMode ? 'Exit 3D LVLH' : '3D LVLH View'}
+                  </button>
+                  <button
+                    type="button"
                     data-testid="rpo-jump-ca"
                     onClick={() => setSimTime(view.rendezvous!.closestApproach.epochSec)}
                     className="rounded border px-2 py-1 text-[10px] font-semibold"
@@ -524,6 +554,88 @@ export const TelemetryPanel: React.FC = () => {
                       </>
                     )}
                 </div>
+
+                {/* Interactive Clohessy-Wiltshire 2-Burn Targeting Helper (Proximity < 250 km, Sandbox Only) */}
+                {cwPlan &&
+                  !doc.meta.locks.includes('maneuvers.all') &&
+                  !doc.meta.locks.includes('maneuvers.add') &&
+                  !doc.meta.activeLessonId && (
+                    <div
+                      data-testid="cw-targeting-box"
+                      className="mt-1 space-y-1.5 rounded-md border p-2 text-[10px]"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-canvas)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <a
+                          href={getReferenceUrl('clohessy-wiltshire')}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Explain Clohessy-Wiltshire relative motion targeting"
+                          className="inline-flex items-center gap-1 font-bold uppercase tracking-wider hover:underline"
+                          style={{ color: 'var(--accent-primary)' }}
+                        >
+                          <span>CW 2-Burn Targeting</span>
+                          <ExternalLink className="h-2.5 w-2.5 opacity-80" />
+                        </a>
+                        <div className="flex items-center gap-0.5 font-mono">
+                          {[15, 30, 45, 60].map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              data-testid={`cw-time-${m}`}
+                              onClick={() => setCwTransferMin(m)}
+                              className="rounded px-1.5 py-0.5 font-semibold"
+                              style={{
+                                background:
+                                  cwTransferMin === m
+                                    ? 'color-mix(in srgb, var(--accent-primary) 22%, transparent)'
+                                    : 'var(--surface-elevated)',
+                                color:
+                                  cwTransferMin === m
+                                    ? 'var(--accent-primary)'
+                                    : 'var(--text-muted)',
+                              }}
+                            >
+                              {m}m
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between font-mono" style={{ color: 'var(--text-secondary)' }}>
+                        <span>
+                          Δv₁ {cwPlan.dv1MagMps.toFixed(1)} + Δv₂ {cwPlan.dv2MagMps.toFixed(1)} m/s
+                        </span>
+                        <strong style={{ color: 'var(--accent-warning)' }}>
+                          Total {cwPlan.totalDvMps.toFixed(1)} m/s
+                        </strong>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="apply-cw-2burn"
+                        onClick={() =>
+                          dispatch({
+                            type: 'APPLY_CW_TWO_BURN',
+                            burn1EpochSec: cwPlan.burn1EpochSec,
+                            burn1DvVnb: cwPlan.burn1DvVnb,
+                            burn2EpochSec: cwPlan.burn2EpochSec,
+                            burn2DvVnb: cwPlan.burn2DvVnb,
+                            targetLabel: view.rendezvous!.targetLabel,
+                          })
+                        }
+                        className="w-full rounded border py-1 font-semibold"
+                        style={{
+                          borderColor: 'var(--accent-primary)',
+                          background: 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+                          color: 'var(--accent-primary)',
+                        }}
+                      >
+                        Apply CW {cwTransferMin}m 2-Burn Intercept
+                      </button>
+                    </div>
+                  )}
               </>
             ) : (
               view.closestApproach && (

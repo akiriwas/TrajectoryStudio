@@ -10,6 +10,7 @@ export const LessonsDrawer: React.FC = () => {
   const setActiveDrawer = useTrajectoryStore((s) => s.setActiveDrawer);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
   const setGroundTrackOpen = useTrajectoryStore((s) => s.setGroundTrackOpen);
+  const openRelativeMotionPlot = useTrajectoryStore((s) => s.openRelativeMotionPlot);
   const applyOverlayPreset = useTrajectoryStore((s) => s.applyOverlayPreset);
   const setCameraPreset = useTrajectoryStore((s) => s.setCameraPreset);
   const setTimeWarp = useTrajectoryStore((s) => s.setTimeWarp);
@@ -21,7 +22,9 @@ export const LessonsDrawer: React.FC = () => {
     const doc = lesson.createDocument();
     dispatch({ type: 'LOAD_DOCUMENT', doc, resetTime: true });
     // Apply workspace defaults ONLY — never overrides theme/reduced-motion/presentationMode (Round-2 Fix #5)
-    if (lesson.workspaceDefaults.groundTrackOpen !== undefined) {
+    if (lesson.workspaceDefaults.openRelativePlot) {
+      openRelativeMotionPlot();
+    } else if (lesson.workspaceDefaults.groundTrackOpen !== undefined) {
       setGroundTrackOpen(lesson.workspaceDefaults.groundTrackOpen);
     }
     if (lesson.workspaceDefaults.overlayPreset) {
