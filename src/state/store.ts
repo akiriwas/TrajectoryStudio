@@ -158,6 +158,8 @@ export interface TrajectoryStoreState {
   applyOverlayPreset: (preset: 'full' | 'minimal') => void;
   toggleGroundTrack: () => void;
   setGroundTrackOpen: (open: boolean) => void;
+  setBottomDrawerTab: (tab: 'ground_track' | 'relative_motion') => void;
+  openRelativeMotionPlot: () => void;
   setGroundTrackHeightPx: (heightPx: number) => void;
   setGroundTrackFutureOrbits: (orbits: number) => void;
   dismissError: (id: string) => void;
@@ -266,6 +268,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
         overlays: DEFAULT_OVERLAYS,
         activeDrawer: 'none',
         groundTrackOpen: false,
+        bottomDrawerTab: 'ground_track',
         groundTrackHeightPx: 224,
         groundTrackFutureOrbits: 1.5,
         nuClampedNotice: false,
@@ -1491,6 +1494,23 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
 
       setGroundTrackOpen(open) {
         set((s) => ({ viewport: { ...s.viewport, groundTrackOpen: open } }));
+      },
+
+      setBottomDrawerTab(tab) {
+        set((s) => ({
+          viewport: { ...s.viewport, bottomDrawerTab: tab, groundTrackOpen: true },
+        }));
+      },
+
+      openRelativeMotionPlot() {
+        set((s) => ({
+          viewport: {
+            ...s.viewport,
+            groundTrackOpen: true,
+            bottomDrawerTab: 'relative_motion',
+            groundTrackHeightPx: Math.max(s.viewport.groundTrackHeightPx, 248),
+          },
+        }));
       },
 
       setGroundTrackHeightPx(heightPx) {

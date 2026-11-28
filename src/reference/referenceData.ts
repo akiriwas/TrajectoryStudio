@@ -353,6 +353,40 @@ export const REFERENCE_ENTRIES: readonly ReferenceEntry[] = [
     ],
     relatedIds: ['flight-path-angle', 'specific-energy', 'inclination'],
   },
+  {
+    id: 'lvlh-frame',
+    category: 'Maneuver Reference Frames',
+    title: 'LVLH / RIC Frame (V-Bar, R-Bar & C-Bar)',
+    symbolTex: String.raw`(\hat{R},\,\hat{I},\,\hat{C})`,
+    formulaTex: String.raw`\hat{R} = \frac{\vec{r}_t}{\|\vec{r}_t\|}, \qquad \hat{C} = \frac{\vec{r}_t \times \vec{v}_t}{\|\vec{r}_t \times \vec{v}_t\|}, \qquad \hat{I} = \hat{C} \times \hat{R}`,
+    units: 'meters / km relative to Target',
+    summary: 'The rotating local coordinate frame centered on a Target spacecraft (like the ISS or Blue Moon) used for Rendezvous & Proximity Operations (RPO).',
+    plainEnglish:
+      'Instead of watching two spacecraft race around Earth at 7.7 km/s, mission controllers lock onto the Target at (0, 0, 0). R-Bar (+R̂) points radially upward away from the planet, V-Bar (+Î) points forward along the target’s orbital velocity, and C-Bar (+Ĉ) points out-of-plane perpendicular to the orbit.',
+    intuitionTip:
+      'In the 2D V-Bar / R-Bar plot, staying below the target (−R-Bar) makes you drift forward (+V-Bar) automatically—while climbing above (+R-Bar) makes you drift backward (−V-Bar)!',
+    relatedIds: ['clohessy-wiltshire', 'vnb-frame', 'orbital-period'],
+  },
+  {
+    id: 'clohessy-wiltshire',
+    category: 'Equations',
+    title: 'Clohessy–Wiltshire (Hill’s) Relative Motion Equations',
+    symbolTex: String.raw`\ddot{x} - 2n\dot{y} - 3n^2 x = 0`,
+    formulaTex: String.raw`\ddot{x} - 2n\dot{y} - 3n^2 x = 0, \qquad \ddot{y} + 2n\dot{x} = 0, \qquad \ddot{z} + n^2 z = 0`,
+    units: 'x = R-Bar, y = V-Bar, z = C-Bar, n = √(μ/r³)',
+    summary: 'Linearized equations of relative motion in a circular Target’s LVLH frame explaining V-Bar hops, co-elliptic drift, and 2:1 safety ellipses.',
+    plainEnglish:
+      'Published in 1960 for early orbital rendezvous planning, the Clohessy–Wiltshire (CW) equations capture the coupled Coriolis (2n) and gravity-gradient (3n²) accelerations felt by a nearby chaser. Out-of-plane cross-track motion (z) is a simple harmonic oscillator decoupled from in-plane motion (x, y).',
+    intuitionTip:
+      'Why does burning Prograde (+V-Bar) toward a station make you move UP and BACKWARD? Because +ẏ immediately triggers an upward Coriolis force (+2nẏ in ẍ) that lifts you into a higher, slower orbit!',
+    variables: [
+      { symbolTex: 'x', name: 'R-Bar radial offset', targetId: 'lvlh-frame' },
+      { symbolTex: 'y', name: 'V-Bar along-track offset', targetId: 'lvlh-frame' },
+      { symbolTex: 'z', name: 'C-Bar cross-track offset', targetId: 'lvlh-frame' },
+      { symbolTex: 'n', name: 'Target mean motion', targetId: 'orbital-period' },
+    ],
+    relatedIds: ['lvlh-frame', 'vnb-frame', 'kepler-third-law'],
+  },
 ];
 
 export function getReferenceUrl(anchorId: string): string {

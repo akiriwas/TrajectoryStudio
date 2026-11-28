@@ -18,6 +18,7 @@ export const PresetsTleDrawer: React.FC = () => {
   const setActiveDrawer = useTrajectoryStore((s) => s.setActiveDrawer);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
   const setGroundTrackOpen = useTrajectoryStore((s) => s.setGroundTrackOpen);
+  const openRelativeMotionPlot = useTrajectoryStore((s) => s.openRelativeMotionPlot);
   const setTimeWarp = useTrajectoryStore((s) => s.setTimeWarp);
   const setFocusBody = useTrajectoryStore((s) => s.setFocusBody);
 
@@ -31,7 +32,9 @@ export const PresetsTleDrawer: React.FC = () => {
   const loadPreset = (preset: RealWorldPreset) => {
     const nextDoc = preset.createDocument();
     dispatch({ type: 'LOAD_DOCUMENT', doc: nextDoc, resetTime: true });
-    if (preset.recommendedGroundTrack !== undefined) {
+    if (preset.recommendedRelativePlot) {
+      openRelativeMotionPlot();
+    } else if (preset.recommendedGroundTrack !== undefined) {
       setGroundTrackOpen(preset.recommendedGroundTrack);
     }
     if (preset.recommendedTimeWarp !== undefined) {

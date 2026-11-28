@@ -126,6 +126,7 @@ export interface RuntimeViewportState {
   overlays: OverlayVisibilityConfig;
   activeDrawer: 'none' | 'lessons' | 'educator' | 'presets' | 'share' | 'about';
   groundTrackOpen: boolean;
+  bottomDrawerTab: 'ground_track' | 'relative_motion';
   groundTrackHeightPx: number;
   groundTrackFutureOrbits: number;
   nuClampedNotice: boolean;

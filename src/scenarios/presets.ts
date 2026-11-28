@@ -17,6 +17,10 @@ import {
   buildIssRendezvousMission,
 } from '../physics/rendezvous/analysis';
 import {
+  buildCoEllipticApproachMission,
+  buildFootballFlyAroundMission,
+} from '../physics/rendezvous/lvlh';
+import {
   createArtemisNrhoState,
   createCr3bpL1LyapunovState,
   createCr3bpL2HaloState,
@@ -40,6 +44,7 @@ export interface RealWorldPreset {
   readonly tagline: string;
   readonly educationNote: string;
   readonly recommendedGroundTrack?: boolean;
+  readonly recommendedRelativePlot?: boolean;
   readonly recommendedTimeWarp?: number;
   readonly recommendedFocusBody?: BodyId;
   createDocument(): SimulationDocument;
@@ -322,6 +327,90 @@ export const REAL_WORLD_PRESETS: readonly RealWorldPreset[] = [
           },
         ],
         editorNominalAngles: { raan: 40 * DEG_TO_RAD, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-rpo-football',
+    name: '2:1 Safety Ellipse ("Football" Fly-Around)',
+    category: 'LEO',
+    tagline: '420 km Proximity Ops · 10 km V-Bar × 5 km R-Bar · Zero-Burn Bounded Loop',
+    educationNote:
+      'A classic Clohessy–Wiltshire inspection orbit! Because Chaser and Target share the EXACT same semi-major axis (equal orbital period) with a tiny eccentricity offset, the Chaser naturally circles the Target in a closed 2:1 ellipse forever with zero fuel — watch it trace a perfect football in the V-Bar / R-Bar plot!',
+    recommendedRelativePlot: true,
+    recommendedTimeWarp: 100,
+    createDocument() {
+      const m = buildFootballFlyAroundMission();
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-rpo-football',
+          title: '2:1 Safety Ellipse ("Football" Fly-Around · LVLH)',
+          instructions:
+            'Open the bottom Rendezvous (V-Bar / R-Bar) plot and press Space! Watch the Chaser glide around the Target in an exact 10 km × 5 km 2:1 safety ellipse with zero thruster burns, cleanly outside the NASA 4×2 km Approach Ellipsoid.',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: m.chaserInitial,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        rendezvousTargets: [
+          {
+            id: 'rpo-football-station',
+            label: 'Target Station (420 km)',
+            state: m.targetInitial,
+            physicsModelId: 'keplerian',
+            color: '#c084fc',
+            renderMovingTarget: true,
+          },
+        ],
+        editorNominalAngles: { raan: 30 * DEG_TO_RAD, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-rpo-coelliptic',
+    name: 'Co-Elliptic Approach (Gemini / Shuttle Profile)',
+    category: 'LEO',
+    tagline: '405 km Rail → 420 km Target · R-Bar = −15 km · Steady Closing Drift',
+    educationNote:
+      'Used by Gemini, Apollo, and Space Shuttle rendezvous! Orbiting 15 km lower keeps R-Bar constant while orbital mechanics gives a steady, predictable along-track catch-up rate (dy/dt = −1.5·n·x₀ ≈ +25 m/s) right beneath the station until your terminal phase burn!',
+    recommendedRelativePlot: true,
+    recommendedTimeWarp: 100,
+    createDocument() {
+      const m = buildCoEllipticApproachMission();
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-rpo-coelliptic',
+          title: 'Co-Elliptic Approach (R-Bar = −15 km Rail)',
+          instructions:
+            'Watch the Chaser glide smoothly rightward along the R-Bar = −15 km co-elliptic rail in the V-Bar / R-Bar plot! Try adding a tiny +4 m/s Prograde burn at "+ Now" to hop up into the station’s 4×2 km Approach Ellipsoid.',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: m.chaserInitial,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        rendezvousTargets: [
+          {
+            id: 'rpo-coelliptic-station',
+            label: 'Target Station (420 km)',
+            state: m.targetInitial,
+            physicsModelId: 'keplerian',
+            color: '#38bdf8',
+            renderMovingTarget: true,
+          },
+        ],
+        editorNominalAngles: { raan: 35 * DEG_TO_RAD, argPeriapsis: 0 },
       };
     },
   },
