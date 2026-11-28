@@ -254,17 +254,17 @@ export class ManeuverGizmo {
 
   updateCameraScale(camera: THREE.Camera, viewportHeightPx = 720): void {
     if (this.hasActiveGizmo) {
-      // Arm length 0.88 -> crisp 54 px screen arm radius (~108 px gizmo span) at every zoom!
-      const s = screenConstantScale(this.activeNodeOrigin, camera, viewportHeightPx, 54, 0.88);
+      // Arm length 0.88 -> crisp 68 px screen arm radius (~136 px gizmo span) at every zoom!
+      const s = screenConstantScale(this.activeNodeOrigin, camera, viewportHeightPx, 68, 0.88);
       this.gizmoGroup.scale.setScalar(s);
     }
     for (const child of this.nodeMarkersGroup.children) {
-      // Core sphere radius 0.075 -> crisp 6 px radius (~17.6 px hit sphere) at every zoom!
-      const s = screenConstantScale(child.position, camera, viewportHeightPx, 6, 0.075);
+      // Core sphere radius 0.075 -> crisp 7.8 px radius (~23 px hit sphere) at every zoom!
+      const s = screenConstantScale(child.position, camera, viewportHeightPx, 7.8, 0.075);
       child.scale.setScalar(s);
     }
     for (const lbl of this.labels) {
-      const upPx = worldUnitsPerPixel(lbl.anchor, camera, viewportHeightPx) * 18;
+      const upPx = worldUnitsPerPixel(lbl.anchor, camera, viewportHeightPx) * 22;
       lbl.obj.position.set(lbl.anchor.x, lbl.anchor.y + upPx, lbl.anchor.z);
     }
   }

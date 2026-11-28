@@ -601,16 +601,16 @@ export class GeometricOverlays {
         screenConstantScale(mesh.position, camera, viewportHeightPx, targetPx, baseRadius)
       );
       if (label && label.visible) {
-        const upPx = worldUnitsPerPixel(mesh.position, camera, viewportHeightPx) * 15 * labelSign;
+        const upPx = worldUnitsPerPixel(mesh.position, camera, viewportHeightPx) * 18 * labelSign;
         label.position.set(mesh.position.x, mesh.position.y + upPx, mesh.position.z);
       }
     };
 
-    scaleDot(this.peMarker, 0.065, 5.5, this.labelPe, 1);
-    scaleDot(this.apMarker, 0.065, 5.5, this.labelAp, 1);
-    scaleDot(this.anMarker, 0.06, 5.0, this.labelAn, 1);
-    scaleDot(this.dnMarker, 0.055, 5.0, this.labelDn, -1);
-    scaleDot(this.impactMarker, 0.085, 6.5, this.labelImpact, 1);
+    scaleDot(this.peMarker, 0.065, 7.0, this.labelPe, 1);
+    scaleDot(this.apMarker, 0.065, 7.0, this.labelAp, 1);
+    scaleDot(this.anMarker, 0.06, 6.5, this.labelAn, 1);
+    scaleDot(this.dnMarker, 0.055, 6.5, this.labelDn, -1);
+    scaleDot(this.impactMarker, 0.085, 8.5, this.labelImpact, 1);
 
     for (const arrow of [
       this.vernalArrow,
@@ -620,12 +620,12 @@ export class GeometricOverlays {
       this.vecEArrow,
     ]) {
       if (!arrow.group.visible || arrow.lastLen < 1e-4) continue;
-      // Target 4.8 px cone radius (~15.5 px cone height), capped cleanly at 35% of shaft length
+      // Target 6.2 px cone radius (~20 px cone height), capped cleanly at 35% of shaft length
       const desiredScale = screenConstantScale(
         arrow.cone.position,
         camera,
         viewportHeightPx,
-        4.8,
+        6.2,
         0.055
       );
       const maxScaleForShaft = (arrow.lastLen * 0.35) / 0.18;

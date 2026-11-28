@@ -282,9 +282,9 @@ export class OpsOverlayLayer {
   updateCameraScale(camera: THREE.Camera, viewportHeightPx = 720): void {
     if (!this.group.visible || !this.activePin) return;
     const { mesh, label, anchor, upDir } = this.activePin;
-    mesh.scale.setScalar(screenConstantScale(anchor, camera, viewportHeightPx, 5.5, 1));
+    mesh.scale.setScalar(screenConstantScale(anchor, camera, viewportHeightPx, 7.2, 1));
     if (label) {
-      const offsetUnits = worldUnitsPerPixel(anchor, camera, viewportHeightPx) * 15;
+      const offsetUnits = worldUnitsPerPixel(anchor, camera, viewportHeightPx) * 18;
       label.position.copy(anchor).addScaledVector(upDir, offsetUnits);
     }
   }

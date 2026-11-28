@@ -181,8 +181,8 @@ export class MultiBodySystemLayer {
           this.dynamicGroup.add(dnTag);
         }
         this.scaledMarkers.push(
-          { mesh: anMesh, radiusPx: 6, label: anTag, labelOffsetPx: 15, anchor: anScene.clone() },
-          { mesh: dnMesh, radiusPx: 6, label: dnTag, labelOffsetPx: 15, anchor: dnScene.clone() }
+          { mesh: anMesh, radiusPx: 7.8, label: anTag, labelOffsetPx: 18, anchor: anScene.clone() },
+          { mesh: dnMesh, radiusPx: 7.8, label: dnTag, labelOffsetPx: 18, anchor: dnScene.clone() }
         );
       }
     }
@@ -302,9 +302,9 @@ export class MultiBodySystemLayer {
       }
       this.scaledMarkers.push({
         mesh: marker,
-        radiusPx: 6,
+        radiusPx: 7.8,
         label: evTag,
-        labelOffsetPx: 15,
+        labelOffsetPx: 18,
         anchor: evPos.clone(),
       });
 
@@ -437,9 +437,9 @@ export class MultiBodySystemLayer {
         }
         this.scaledMarkers.push({
           mesh,
-          radiusPx: 6.5,
+          radiusPx: 8.5,
           label: lpTag,
-          labelOffsetPx: 16,
+          labelOffsetPx: 20,
           anchor: lpScene.clone(),
         });
       }

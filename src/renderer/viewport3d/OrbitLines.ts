@@ -388,7 +388,7 @@ export class OrbitLines {
         marker.add(badge);
       }
       this.multiTargetsGroup.add(marker);
-      this.targetMarkers.push({ mesh: marker, radiusPx: entry.isActive ? 6.5 : 5.5 });
+      this.targetMarkers.push({ mesh: marker, radiusPx: entry.isActive ? 8.5 : 7.0 });
     }
 
     // KSP-Style Closest Approach Intercept Markers (Chaser @ CA + Target @ CA + Bridge Line)
@@ -442,26 +442,26 @@ export class OrbitLines {
   }
 
   updateCameraScale(camera: THREE.Camera, viewportHeightPx = 720): void {
-    // Active spacecraft core (base radius 0.085) -> crisp 7 px radius on screen at every zoom!
+    // Active spacecraft core (base radius 0.085) -> crisp 9 px radius on screen at every zoom!
     const scScale = screenConstantScale(
       this.spacecraftGroup.position,
       camera,
       viewportHeightPx,
-      7,
+      9,
       0.085
     );
     this.spacecraftGroup.scale.setScalar(scScale);
     this.spacecraftHalo.lookAt(camera.position);
 
-    // Escape arrowheads (base radius 0.09) -> crisp 6.5 px on screen
+    // Escape arrowheads (base radius 0.09) -> crisp 8.5 px on screen
     if (this.escapeArrowStart.visible) {
       this.escapeArrowStart.scale.setScalar(
-        screenConstantScale(this.escapeArrowStart.position, camera, viewportHeightPx, 6.5, 0.09)
+        screenConstantScale(this.escapeArrowStart.position, camera, viewportHeightPx, 8.5, 0.09)
       );
     }
     if (this.escapeArrowEnd.visible) {
       this.escapeArrowEnd.scale.setScalar(
-        screenConstantScale(this.escapeArrowEnd.position, camera, viewportHeightPx, 6.5, 0.09)
+        screenConstantScale(this.escapeArrowEnd.position, camera, viewportHeightPx, 8.5, 0.09)
       );
     }
 
@@ -472,19 +472,19 @@ export class OrbitLines {
       );
     }
 
-    // KSP Closest-Approach chevrons (base radius 0.065) -> crisp 5.5 px on screen
+    // KSP Closest-Approach chevrons (base radius 0.065) -> crisp 7 px on screen
     if (this.caChaserMarker.visible) {
       this.caChaserMarker.scale.setScalar(
-        screenConstantScale(this.caChaserMarker.position, camera, viewportHeightPx, 5.5, 0.065)
+        screenConstantScale(this.caChaserMarker.position, camera, viewportHeightPx, 7, 0.065)
       );
     }
     if (this.caTargetMarker.visible) {
       this.caTargetMarker.scale.setScalar(
-        screenConstantScale(this.caTargetMarker.position, camera, viewportHeightPx, 5.5, 0.065)
+        screenConstantScale(this.caTargetMarker.position, camera, viewportHeightPx, 7, 0.065)
       );
     }
     if (this.caBadge.visible) {
-      const upPx = worldUnitsPerPixel(this.caMidpoint, camera, viewportHeightPx) * 15;
+      const upPx = worldUnitsPerPixel(this.caMidpoint, camera, viewportHeightPx) * 18;
       this.caBadge.position.set(this.caMidpoint.x, this.caMidpoint.y + upPx, this.caMidpoint.z);
     }
   }
