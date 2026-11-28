@@ -222,6 +222,52 @@ export function buildApollo8FreeReturnMission(): Apollo8MissionData {
   };
 }
 
+export interface ApolloTeiMissionData {
+  readonly initialState: StateVector; // Circular 111 km Low Lunar Orbit inside Moon SOI
+  readonly teiEpochSec: number; // Far-side Trans-Earth Injection burn epoch
+  readonly teiProgradeDvMps: number; // Positive Prograde burn (~+920 m/s) to return to Earth!
+}
+
+/**
+ * Constructs an authentic Apollo Trans-Earth Injection (TEI) mission starting in circular
+ * 111 km Low Lunar Orbit around the Moon. Firing the TEI Prograde burn on the lunar far side
+ * breaks out of the Moon's SOI along the Moon's anti-velocity direction, dropping Earth perigee
+ * straight back into Earth's atmospheric re-entry corridor!
+ */
+export function buildApolloTeiReturnMission(): ApolloTeiMissionData {
+  const moon = getBody('moon');
+  const mission = buildApollo8FreeReturnMission();
+  const rpMoon = moon.radius + 111_000;
+  const tTei = mission.periluneEpochSec;
+
+  // Compute exact far-side perilune geometry from the Apollo 8 Free-Return solution!
+  const mPe = getBodyStateRelativeToParent('moon', tTei, 'earth_moon');
+  const rHat = normalize(mPe.r);
+  const tHat = normalize(mPe.v);
+  const hHat = normalize(cross(mPe.r, mPe.v));
+  const peDir = normalize(add(scale(rHat, 0.996), scale(tHat, 0.089)));
+  const vPeDir = normalize(cross(scale(hHat, -1), peDir));
+
+  // Circular 111 km LLO state right at the TEI burn point on the far side of the Moon
+  const vCircMoon = Math.sqrt(moon.mu / rpMoon);
+  const stateAtTei: StateVector = {
+    epochSec: tTei,
+    bodyId: 'moon',
+    r: scale(peDir, rpMoon),
+    v: scale(vPeDir, vCircMoon),
+  };
+
+  // Start ~1.5 lunar orbits (~3 hours) before the TEI burn so learner sees the full circular LLO first!
+  const lloPeriod = 2 * Math.PI * Math.sqrt((rpMoon * rpMoon * rpMoon) / moon.mu);
+  const initialState = propagateUniversal(stateAtTei, -1.25 * lloPeriod, moon.mu);
+
+  return {
+    initialState,
+    teiEpochSec: tTei,
+    teiProgradeDvMps: -mission.loiRetrogradeDvMps, // Exact inverse of LOI-1 capture -> +920 m/s Prograde!
+  };
+}
+
 /**
  * Helper to verify that two states in different frames match in parent inertial space.
  */

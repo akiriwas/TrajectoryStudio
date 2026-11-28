@@ -83,6 +83,12 @@ export const ScenarioV1Schema = z.object({
   bodySystemId: bodySystemIdSchema,
   primaryBodyId: bodyIdSchema,
   physicsModelId: physicsModelIdSchema,
+  dragConfig: z
+    .object({
+      enabled: z.boolean(),
+      cdAreaOverMass: finiteNum.min(0).max(2),
+    })
+    .optional(),
   initialState: stateVectorSchema,
   tleRecord: z
     .object({

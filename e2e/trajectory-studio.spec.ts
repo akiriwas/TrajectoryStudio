@@ -340,4 +340,51 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('LEO Drag & Cislunar Pack: runs VLEO Atmospheric Drag Decay, NASA Artemis 9:2 Southern NRHO, and solves Lesson 13 (Apollo TEI Return)', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.goto('/');
+
+    // 1. Load VLEO Atmospheric Drag Decay (225 km) & verify live decay + re-entry telemetry
+    await page.getByTestId('toggle-advanced-mode').click();
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-leo-drag-decay').click();
+
+    await expect(page.getByTestId('drag-decay-card')).toBeVisible();
+    await expect(page.getByTestId('drag-status-badge')).toHaveText('RE-ENTRY PREDICTED');
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: 'docs/screenshots/leo-drag-decay.png' });
+
+    // 2. Load NASA Artemis / Lunar Gateway 9:2 Southern NRHO (auto-focuses Moon in Co-Rotating CR3BP!)
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-artemis-nrho').click();
+    await expect(page.getByTestId('cr3bp-jacobi-card')).toBeVisible();
+    await expect(page.getByTestId('jacobi-value')).toContainText('3.');
+    // Enable NASA DSN Auto tracking to show uninterrupted lunar Earth link on the Artemis NRHO screenshot!
+    await page.getByTestId('btn-ground-station-menu').click();
+    await page.getByTestId('station-opt-dsn-auto').click();
+    await expect(page.getByTestId('ground-station-card')).toContainText('DSN');
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: 'docs/screenshots/artemis-gateway-nrho.png' });
+
+    // 3. Launch Advanced Lesson 13 (Apollo Trans-Earth Injection Return) & solve with +920 m/s Prograde!
+    await page.getByTestId('btn-lessons').click();
+    await page.getByTestId('launch-lesson-13-apollo-tei-home').click();
+    await expect(page.getByTestId('active-lesson-card')).toContainText('Apollo Trans-Earth Injection');
+    await page.getByRole('tab', { name: /Maneuvers/i }).click();
+    const proInput = page.getByLabel('Prograde numeric value (m/s)');
+    await proInput.click();
+    await proInput.fill('920');
+    await proInput.press('Enter');
+    await expect(page.getByTestId('lesson-complete-banner')).toBeVisible();
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

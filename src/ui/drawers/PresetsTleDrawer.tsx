@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Satellite, Cpu, Sparkles, ArrowRightLeft, AlertTriangle, Globe2 } from 'lucide-react';
+import { X, Satellite, Cpu, Sparkles, ArrowRightLeft, AlertTriangle, Globe2, Wind } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import { REAL_WORLD_PRESETS, SAMPLE_ISS_TLE, type RealWorldPreset } from '../../scenarios/presets';
 import { KEPLERIAN_CAPABILITIES } from '../../physics/propagators/keplerian';
@@ -19,6 +19,7 @@ export const PresetsTleDrawer: React.FC = () => {
   const dispatch = useTrajectoryStore((s) => s.dispatch);
   const setGroundTrackOpen = useTrajectoryStore((s) => s.setGroundTrackOpen);
   const setTimeWarp = useTrajectoryStore((s) => s.setTimeWarp);
+  const setFocusBody = useTrajectoryStore((s) => s.setFocusBody);
 
   const [tleInput, setTleInput] = useState(
     `${SAMPLE_ISS_TLE.name}\n${SAMPLE_ISS_TLE.line1}\n${SAMPLE_ISS_TLE.line2}`
@@ -35,6 +36,9 @@ export const PresetsTleDrawer: React.FC = () => {
     }
     if (preset.recommendedTimeWarp !== undefined) {
       setTimeWarp(preset.recommendedTimeWarp);
+    }
+    if (preset.recommendedFocusBody !== undefined) {
+      setFocusBody(preset.recommendedFocusBody);
     }
     setActiveDrawer('none');
   };
@@ -279,6 +283,77 @@ export const PresetsTleDrawer: React.FC = () => {
                       ? NBODY_YOSHIDA_CAPABILITIES.validitySummary
                       : KEPLERIAN_CAPABILITIES.validitySummary}
           </p>
+
+          {doc.bodySystemId === 'earth_only' && !isSgp4 && (
+            <div
+              className="space-y-2 rounded-md border p-2.5"
+              style={{
+                borderColor: doc.dragConfig?.enabled ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                background: 'var(--bg-canvas)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-semibold">
+                  <Wind
+                    className="h-3.5 w-3.5"
+                    style={{ color: doc.dragConfig?.enabled ? 'var(--accent-danger)' : 'var(--text-muted)' }}
+                  />
+                  <span>Atmospheric Drag (LEO Decay)</span>
+                </div>
+                <button
+                  type="button"
+                  data-testid="toggle-drag-btn"
+                  aria-pressed={Boolean(doc.dragConfig?.enabled)}
+                  onClick={() =>
+                    dispatch({
+                      type: 'SET_DRAG_CONFIG',
+                      dragConfig: {
+                        enabled: !doc.dragConfig?.enabled,
+                        cdAreaOverMass: doc.dragConfig?.cdAreaOverMass ?? 0.022,
+                      },
+                    })
+                  }
+                  className="rounded px-2 py-0.5 font-mono text-[10px] font-bold"
+                  style={{
+                    background: doc.dragConfig?.enabled
+                      ? 'var(--accent-danger)'
+                      : 'var(--surface-elevated)',
+                    color: doc.dragConfig?.enabled ? '#ffffff' : 'var(--text-secondary)',
+                  }}
+                >
+                  {doc.dragConfig?.enabled ? 'ON (J₂+Drag)' : 'OFF'}
+                </button>
+              </div>
+              {doc.dragConfig?.enabled && (
+                <label className="block space-y-1 text-[11px]">
+                  <div className="flex justify-between">
+                    <span style={{ color: 'var(--text-muted)' }}>Ballistic Factor (C_D·A/m)</span>
+                    <span className="font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {doc.dragConfig.cdAreaOverMass.toFixed(3)} m²/kg
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.005}
+                    max={0.2}
+                    step={0.005}
+                    data-testid="drag-ballistic-slider"
+                    value={doc.dragConfig.cdAreaOverMass}
+                    onChange={(e) =>
+                      dispatch({
+                        type: 'SET_DRAG_CONFIG',
+                        dragConfig: {
+                          enabled: true,
+                          cdAreaOverMass: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-full accent-rose-500"
+                  />
+                </label>
+              )}
+            </div>
+          )}
 
           {isSgp4 && (
             <button

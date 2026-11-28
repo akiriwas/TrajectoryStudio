@@ -466,3 +466,17 @@ export function createCr3bpL2HaloState(epochSec = 0): StateVector {
   const vy0 = -0.176352971383 * sys.charVelocityMps;
   return rotatingToEarthInertial([x0, 0, z0], [0, vy0, 0], epochSec, sys);
 }
+
+/**
+ * Curated NASA Artemis / Lunar Gateway 9:2 Southern Near-Rectilinear Halo Orbit (NRHO).
+ * Refined to 5.8e-14 in Earth–Moon CR3BP:
+ *   x0 = 1.0240, y0 = 0, z0 = -0.183451992086, vy0 = -0.107542257201
+ *   Perilune ≈ 1,825 km over Lunar North Pole, Apolune ≈ 70,138 km over Lunar South Pole, T ≈ 6.675 days!
+ */
+export function createArtemisNrhoState(epochSec = 0): StateVector {
+  const sys = CR3BP_EARTH_MOON;
+  const x0 = 1.024 * sys.distanceMeters;
+  const z0 = -0.183451992086 * sys.distanceMeters;
+  const vy0 = -0.107542257201 * sys.charVelocityMps;
+  return rotatingToEarthInertial([x0, 0, z0], [0, vy0, 0], epochSec, sys);
+}

@@ -1,4 +1,5 @@
 import type { BodyId, BodySystemId, StateVector, TrajectorySegment } from '../physics/types';
+import type { DragConfig } from '../physics/propagators/atmosphere';
 import type { StructuredAppError } from '../state/types';
 import type {
   NumericalWorkerRequest,
@@ -62,6 +63,7 @@ export class NumericalWorkerClient {
       durationSec: number;
       maxSteps?: number;
       maxSamples?: number;
+      dragConfig?: DragConfig;
     },
     callbacks: NumericalJobCallbacks
   ): number {
@@ -81,6 +83,7 @@ export class NumericalWorkerClient {
       durationSec: params.durationSec,
       maxSteps: params.maxSteps ?? 50_000,
       maxSamples: params.maxSamples ?? 1600,
+      dragConfig: params.dragConfig,
     };
     worker.postMessage(req);
     return jobId;

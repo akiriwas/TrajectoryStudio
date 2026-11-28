@@ -842,6 +842,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                 bodySystemId: nextSystem,
                 primaryBodyId: nextRoot,
                 physicsModelId: nextModel,
+                dragConfig: undefined,
                 initialState: nextState,
                 tleRecord: undefined,
                 maneuverLedger: [],
@@ -929,6 +930,52 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
               return true;
             }
 
+            case 'SET_DRAG_CONFIG': {
+              if (doc.meta.locks.includes('physics.switch')) {
+                pushError(
+                  makeError('user_input', 'CONTROL_LOCKED', 'Changing atmospheric drag settings is locked by this scenario.')
+                );
+                return false;
+              }
+              const clampedAreaMass = Number.isFinite(command.dragConfig.cdAreaOverMass)
+                ? Math.max(0, Math.min(2, command.dragConfig.cdAreaOverMass))
+                : 0.022;
+              const nextDrag = {
+                enabled: command.dragConfig.enabled,
+                cdAreaOverMass: clampedAreaMass,
+              };
+
+              if (nextDrag.enabled && doc.bodySystemId !== 'earth_only') {
+                pushError(
+                  makeError(
+                    'model_limitation',
+                    'DRAG_EARTH_ONLY',
+                    'Atmospheric drag is available in Earth Only (J₂ RK45) mode.'
+                  )
+                );
+                return false;
+              }
+
+              if (nextDrag.enabled && doc.physicsModelId !== 'j2_rk45') {
+                const snap = computeCurrentState(doc, viewport.simTimeSec, viewport.numericalSegmentCache);
+                applyDocumentMutation({
+                  ...doc,
+                  physicsModelId: 'j2_rk45',
+                  dragConfig: nextDrag,
+                  initialState: snap,
+                  tleRecord: undefined,
+                  maneuverLedger: [],
+                });
+                return true;
+              }
+
+              applyDocumentMutation({
+                ...doc,
+                dragConfig: nextDrag,
+              });
+              return true;
+            }
+
             case 'IMPORT_TLE': {
               const parsed = parseTleText(command.tleText);
               if (!parsed.ok) {
@@ -992,6 +1039,11 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
 
             case 'RESET_SCENARIO': {
               const baseline = state.baselineScenarioDoc;
+              const baselineFocus = getSystemBodies(baseline.bodySystemId).includes(
+                baseline.initialState.bodyId
+              )
+                ? baseline.initialState.bodyId
+                : baseline.primaryBodyId;
               applyDocumentMutation(baseline);
               set((s) => ({
                 viewport: {
@@ -999,7 +1051,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                   simTimeSec: baseline.initialState.epochSec,
                   isPlaying: false,
                   selectedNodeId: null,
-                  focusBodyId: baseline.primaryBodyId,
+                  focusBodyId: baselineFocus,
                   nuClampedNotice: false,
                 },
               }));
@@ -1045,7 +1097,12 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
               const loaded = enforceLedgerInvariant(command.doc);
               set((s) => {
                 const systemChanged = s.doc.bodySystemId !== loaded.bodySystemId;
-                const focusChanged = s.viewport.focusBodyId !== loaded.primaryBodyId;
+                const initialFocus = getSystemBodies(loaded.bodySystemId).includes(
+                  loaded.initialState.bodyId
+                )
+                  ? loaded.initialState.bodyId
+                  : loaded.primaryBodyId;
+                const focusChanged = s.viewport.focusBodyId !== initialFocus;
                 const shouldReframe = systemChanged || focusChanged;
                 return {
                   doc: loaded,
@@ -1062,7 +1119,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                     isPlaying: false,
                     selectedNodeId: null,
                     editingBaselineGhost: null,
-                    focusBodyId: loaded.primaryBodyId,
+                    focusBodyId: initialFocus,
                     cameraFrame:
                       loaded.bodySystemId === 'earth_moon_cr3bp' ? 'corotating' : 'inertial',
                     cameraPreset: shouldReframe ? 'free' : s.viewport.cameraPreset,

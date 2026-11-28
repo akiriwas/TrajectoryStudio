@@ -18,6 +18,7 @@ import type { FlybyAnalytics } from '../physics/propagators/patchedConics';
 import type { Cr3bpDiagnostics } from '../physics/propagators/cr3bpNbody';
 import type { EclipseAnalysis } from '../physics/ops/eclipse';
 import type { StationTrackingSummary } from '../physics/ops/groundStations';
+import type { DragConfig, DragDiagnostics } from '../physics/propagators/atmosphere';
 
 export type LockKey =
   | 'coe.a'
@@ -86,6 +87,7 @@ export interface SimulationDocument {
   readonly bodySystemId: BodySystemId;
   readonly primaryBodyId: BodyId;
   readonly physicsModelId: PhysicsModelId;
+  readonly dragConfig?: DragConfig;
   readonly initialState: StateVector; // Invariant: all maneuverLedger nodes have burnEpochSec >= initialState.epochSec
   readonly tleRecord?: {
     readonly name: string;
@@ -150,6 +152,7 @@ export interface DerivedSimulationView {
     readonly argpDotDegPerDay: number;
   } | null;
   readonly cr3bpDiagnostics: Cr3bpDiagnostics | null;
+  readonly dragDiagnostics: DragDiagnostics | null;
   readonly eclipse: EclipseAnalysis | null;
   readonly stationTracking: StationTrackingSummary | null;
 }
@@ -179,6 +182,7 @@ export type SimulationCommand =
   | { type: 'SET_MODE'; mode: 'basic' | 'advanced' }
   | { type: 'SWITCH_BODY_SYSTEM'; bodySystemId: BodySystemId }
   | { type: 'SWITCH_PHYSICS_MODEL'; modelId: PhysicsModelId }
+  | { type: 'SET_DRAG_CONFIG'; dragConfig: DragConfig }
   | { type: 'IMPORT_TLE'; tleText: string }
   | { type: 'CONVERT_SGP4_TO_SANDBOX'; targetModel?: 'keplerian' | 'j2_rk45' }
   | { type: 'SET_LOCKS'; locks: readonly LockKey[] }
