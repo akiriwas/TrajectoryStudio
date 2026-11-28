@@ -3,6 +3,7 @@ import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { DerivedSimulationView } from '../../state/types';
 import type { SceneScaleContext } from '../scale';
 import { localBodyPosToScene } from '../scale';
+import { screenConstantScale, worldUnitsPerPixel } from '../screenScale';
 import type { SceneThemePalette } from '../themePalette';
 import type { TrajectorySegment } from '../../physics/types';
 import { getSystemRootBody } from '../../physics/ephemeris/analytical';
@@ -60,11 +61,12 @@ export class OrbitLines {
   private readonly targetGhostLine: THREE.Line;
   private readonly targetGhostMat: THREE.LineDashedMaterial;
   private readonly multiTargetsGroup = new THREE.Group();
-  private targetMarkers: THREE.Mesh[] = [];
+  private targetMarkers: { mesh: THREE.Mesh; radiusPx: number }[] = [];
   private readonly closestApproachLine: THREE.Line;
   private readonly caChaserMarker: THREE.Mesh;
   private readonly caTargetMarker: THREE.Mesh;
   private readonly caBadge: CSS2DObject;
+  private readonly caMidpoint = new THREE.Vector3();
 
   private readonly spacecraftGroup = new THREE.Group();
   private readonly spacecraftCore: THREE.Mesh;
@@ -176,7 +178,8 @@ export class OrbitLines {
     ctx: SceneScaleContext,
     palette: SceneThemePalette,
     camera: THREE.Camera,
-    showLabels = true
+    showLabels = true,
+    viewportHeightPx = 720
   ): void {
     // Clear previous segment lines
     while (this.segmentGroup.children.length > 0) {
@@ -369,7 +372,7 @@ export class OrbitLines {
       this.multiTargetsGroup.add(tLine);
 
       const marker = new THREE.Mesh(
-        new THREE.OctahedronGeometry(entry.isActive ? 0.082 : 0.068, 0),
+        new THREE.OctahedronGeometry(1, 0),
         new THREE.MeshBasicMaterial({ color: colorHex })
       );
       const mPos = localBodyPosToScene(
@@ -381,11 +384,11 @@ export class OrbitLines {
       marker.position.copy(mPos);
       if (showLabels) {
         const badge = makeBadge(entry.snapshot.label, colorCss);
-        badge.position.set(0, 0.16, 0);
+        badge.position.set(0, 2.3, 0);
         marker.add(badge);
       }
       this.multiTargetsGroup.add(marker);
-      this.targetMarkers.push(marker);
+      this.targetMarkers.push({ mesh: marker, radiusPx: entry.isActive ? 8.5 : 7.0 });
     }
 
     // KSP-Style Closest Approach Intercept Markers (Chaser @ CA + Target @ CA + Bridge Line)
@@ -405,13 +408,14 @@ export class OrbitLines {
       this.caTargetMarker.visible = true;
       this.caTargetMarker.position.copy(p2);
 
+      this.caMidpoint.copy(p1).lerp(p2, 0.5);
       this.caBadge.visible = showLabels;
       if (showLabels) {
         const distKm = ca.distanceMeters / 1000;
         const distStr =
           distKm < 1 ? `${Math.round(ca.distanceMeters)} m` : `${distKm.toFixed(1)} km`;
         this.caBadge.element.textContent = `CA ${distStr}`;
-        this.caBadge.position.copy(p1).lerp(p2, 0.5).add(new THREE.Vector3(0, 0.14, 0));
+        this.caBadge.position.copy(this.caMidpoint);
       }
     } else {
       this.closestApproachLine.visible = false;
@@ -428,7 +432,7 @@ export class OrbitLines {
       ctx
     );
     this.spacecraftGroup.position.copy(scPos);
-    this.updateCameraScale(camera);
+    this.updateCameraScale(camera, viewportHeightPx);
     this.spacecraftMat.color.setHex(
       view.isImpactedNow ? palette.impactColor : palette.spacecraftColor
     );
@@ -437,23 +441,51 @@ export class OrbitLines {
     );
   }
 
-  updateCameraScale(camera: THREE.Camera): void {
-    const camDist = camera.position.distanceTo(this.spacecraftGroup.position);
-    const markerScale = Math.max(0.45, Math.min(28.0, camDist * 0.12));
-    this.spacecraftGroup.scale.setScalar(markerScale);
+  updateCameraScale(camera: THREE.Camera, viewportHeightPx = 720): void {
+    // Active spacecraft core (base radius 0.085) -> crisp 9 px radius on screen at every zoom!
+    const scScale = screenConstantScale(
+      this.spacecraftGroup.position,
+      camera,
+      viewportHeightPx,
+      9,
+      0.085
+    );
+    this.spacecraftGroup.scale.setScalar(scScale);
     this.spacecraftHalo.lookAt(camera.position);
 
-    for (const marker of this.targetMarkers) {
-      const tDist = camera.position.distanceTo(marker.position);
-      marker.scale.setScalar(Math.max(0.45, Math.min(20.0, tDist * 0.11)));
+    // Escape arrowheads (base radius 0.09) -> crisp 8.5 px on screen
+    if (this.escapeArrowStart.visible) {
+      this.escapeArrowStart.scale.setScalar(
+        screenConstantScale(this.escapeArrowStart.position, camera, viewportHeightPx, 8.5, 0.09)
+      );
     }
+    if (this.escapeArrowEnd.visible) {
+      this.escapeArrowEnd.scale.setScalar(
+        screenConstantScale(this.escapeArrowEnd.position, camera, viewportHeightPx, 8.5, 0.09)
+      );
+    }
+
+    // Moving rendezvous target markers (unit octahedron radius 1.0)
+    for (const entry of this.targetMarkers) {
+      entry.mesh.scale.setScalar(
+        screenConstantScale(entry.mesh.position, camera, viewportHeightPx, entry.radiusPx, 1)
+      );
+    }
+
+    // KSP Closest-Approach chevrons (base radius 0.065) -> crisp 7 px on screen
     if (this.caChaserMarker.visible) {
-      const d1 = camera.position.distanceTo(this.caChaserMarker.position);
-      this.caChaserMarker.scale.setScalar(Math.max(0.4, Math.min(18.0, d1 * 0.1)));
+      this.caChaserMarker.scale.setScalar(
+        screenConstantScale(this.caChaserMarker.position, camera, viewportHeightPx, 7, 0.065)
+      );
     }
     if (this.caTargetMarker.visible) {
-      const d2 = camera.position.distanceTo(this.caTargetMarker.position);
-      this.caTargetMarker.scale.setScalar(Math.max(0.4, Math.min(18.0, d2 * 0.1)));
+      this.caTargetMarker.scale.setScalar(
+        screenConstantScale(this.caTargetMarker.position, camera, viewportHeightPx, 7, 0.065)
+      );
+    }
+    if (this.caBadge.visible) {
+      const upPx = worldUnitsPerPixel(this.caMidpoint, camera, viewportHeightPx) * 18;
+      this.caBadge.position.set(this.caMidpoint.x, this.caMidpoint.y + upPx, this.caMidpoint.z);
     }
   }
 

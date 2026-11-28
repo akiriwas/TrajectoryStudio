@@ -98,6 +98,7 @@ export class ViewportEngine {
   private latestDerivedView: DerivedSimulationView | null = null;
   private activeDrag: ActiveGizmoDrag | null = null;
   private pointerDownPos: { x: number; y: number } | null = null;
+  private viewportHeightPx = 720;
   private disposed = false;
 
   constructor(container: HTMLElement, store: StoreApi<TrajectoryStoreState>) {
@@ -106,6 +107,7 @@ export class ViewportEngine {
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
+    this.viewportHeightPx = height;
 
     this.camera = new THREE.PerspectiveCamera(45, width / height, 0.05, 800);
     this.camera.position.set(5.6, 4.1, 6.2);
@@ -132,7 +134,7 @@ export class ViewportEngine {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 1.35;
+    this.controls.minDistance = 1.12;
     this.controls.maxDistance = 180;
     this.controls.addEventListener('start', () => {
       this.cameraTargetLerp = null;
@@ -364,6 +366,7 @@ export class ViewportEngine {
   private handleResize(): void {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
+    this.viewportHeightPx = height;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
@@ -577,7 +580,8 @@ export class ViewportEngine {
       viewport.overlays,
       viewport.theme,
       palette,
-      this.camera
+      this.camera,
+      this.viewportHeightPx
     );
     this.opsLayer.update(
       doc.bodySystemId,
@@ -585,9 +589,17 @@ export class ViewportEngine {
       ctx,
       viewport.overlays,
       viewport.theme,
-      this.camera
+      this.camera,
+      this.viewportHeightPx
     );
-    this.orbitLines.update(view, ctx, palette, this.camera, viewport.overlays.labels);
+    this.orbitLines.update(
+      view,
+      ctx,
+      palette,
+      this.camera,
+      viewport.overlays.labels,
+      this.viewportHeightPx
+    );
 
     // Show body-centered COE geometric overlays when focused on the spacecraft's active body (not in CR3BP Co-Rotating view)
     const showLocalCoeOverlays =
@@ -598,6 +610,7 @@ export class ViewportEngine {
     this.overlays.group.visible = showLocalCoeOverlays;
     if (showLocalCoeOverlays) {
       this.overlays.update(view, focusBody, ctx, viewport.overlays, spotlight, palette);
+      this.overlays.updateCameraScale(this.camera, this.viewportHeightPx);
     }
 
     this.maneuverGizmo.update(
@@ -608,7 +621,8 @@ export class ViewportEngine {
       viewport.presentationMode,
       ctx,
       palette,
-      this.camera
+      this.camera,
+      this.viewportHeightPx
     );
   }
 
@@ -639,8 +653,11 @@ export class ViewportEngine {
     }
 
     this.controls.update();
-    this.orbitLines.updateCameraScale(this.camera);
-    this.maneuverGizmo.updateCameraScale(this.camera);
+    this.orbitLines.updateCameraScale(this.camera, this.viewportHeightPx);
+    this.overlays.updateCameraScale(this.camera, this.viewportHeightPx);
+    this.maneuverGizmo.updateCameraScale(this.camera, this.viewportHeightPx);
+    this.multiBodyLayer.updateCameraScale(this.camera, this.viewportHeightPx);
+    this.opsLayer.updateCameraScale(this.camera, this.viewportHeightPx);
     this.renderer.render(this.scene, this.camera);
     this.labelRenderer.render(this.scene, this.camera);
   };

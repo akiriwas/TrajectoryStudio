@@ -12,6 +12,7 @@ import {
   physicsToScene,
   type SceneScaleContext,
 } from '../scale';
+import { screenConstantScale, worldUnitsPerPixel } from '../screenScale';
 
 function makeOpsTag(text: string, color: string, bg: string, border: string): CSS2DObject {
   const el = document.createElement('div');
@@ -40,12 +41,19 @@ export class OpsOverlayLayer {
   private readonly dynamicGroup = new THREE.Group();
   private readonly sharedUnitCyl = new THREE.CylinderGeometry(1, 1, 1, 36, 1, true);
   private readonly sharedPinGeom = new THREE.SphereGeometry(1, 16, 12);
+  private activePin: {
+    mesh: THREE.Mesh;
+    label?: CSS2DObject;
+    anchor: THREE.Vector3;
+    upDir: THREE.Vector3;
+  } | null = null;
 
   constructor() {
     this.group.add(this.dynamicGroup);
   }
 
   private clearDynamic(): void {
+    this.activePin = null;
     while (this.dynamicGroup.children.length > 0) {
       const obj = this.dynamicGroup.children.pop()!;
       obj.traverse((child) => {
@@ -72,7 +80,8 @@ export class OpsOverlayLayer {
     ctx: SceneScaleContext,
     overlays: OverlayVisibilityConfig,
     theme: 'dark' | 'light',
-    camera: THREE.Camera
+    camera: THREE.Camera,
+    viewportHeightPx = 720
   ): void {
     this.clearDynamic();
     if (systemId === 'solar_system') {
@@ -182,14 +191,12 @@ export class OpsOverlayLayer {
       const linkColorHex = look.inView ? 0x10b981 : look.isLunarOcculted ? 0xf43f5e : 0x94a3b8;
       const linkCss = look.inView ? '#34d399' : look.isLunarOcculted ? '#fb7185' : '#94a3b8';
 
-      // Station marker pin on Earth surface
-      const pinScale = Math.max(0.045, Math.min(1.4, camera.position.distanceTo(stScene) * 0.012));
+      // Station marker pin on Earth surface (screen-constant 5.5 px radius)
       const pinMesh = new THREE.Mesh(
         this.sharedPinGeom,
         new THREE.MeshBasicMaterial({ color: linkColorHex })
       );
       pinMesh.position.copy(stScene);
-      pinMesh.scale.setScalar(pinScale);
       this.dynamicGroup.add(pinMesh);
 
       // Subtle horizon elevation mask cone in LEO / Earth-focused view
@@ -244,21 +251,41 @@ export class OpsOverlayLayer {
         this.dynamicGroup.add(beam);
       }
 
+      let pinTag: CSS2DObject | undefined;
       if (overlays.labels) {
         const statusSuffix = look.inView
           ? ` · ${look.elevationDeg.toFixed(0)}°`
           : look.isLunarOcculted
             ? ' · Lunar Blackout'
             : '';
-        const tag = makeOpsTag(
+        pinTag = makeOpsTag(
           `📡 ${look.station.shortName}${statusSuffix}`,
           linkCss,
           labelBg,
           labelBorder
         );
-        tag.position.copy(stScene).addScaledVector(upScene, pinScale * 2.5);
-        this.dynamicGroup.add(tag);
+        pinTag.position.copy(stScene);
+        this.dynamicGroup.add(pinTag);
       }
+
+      this.activePin = {
+        mesh: pinMesh,
+        label: pinTag,
+        anchor: stScene.clone(),
+        upDir: upScene.clone(),
+      };
+    }
+
+    this.updateCameraScale(camera, viewportHeightPx);
+  }
+
+  updateCameraScale(camera: THREE.Camera, viewportHeightPx = 720): void {
+    if (!this.group.visible || !this.activePin) return;
+    const { mesh, label, anchor, upDir } = this.activePin;
+    mesh.scale.setScalar(screenConstantScale(anchor, camera, viewportHeightPx, 7.2, 1));
+    if (label) {
+      const offsetUnits = worldUnitsPerPixel(anchor, camera, viewportHeightPx) * 18;
+      label.position.copy(anchor).addScaledVector(upDir, offsetUnits);
     }
   }
 
