@@ -17,6 +17,7 @@ import {
   physicsToScene,
   type SceneScaleContext,
 } from '../scale';
+import { screenConstantScale, worldUnitsPerPixel } from '../screenScale';
 import type { SceneThemePalette } from '../themePalette';
 
 function createTag(text: string, accent: string, bg: string, border: string): CSS2DObject {
@@ -46,12 +47,20 @@ export class MultiBodySystemLayer {
   private readonly sharedSphereGeom = new THREE.SphereGeometry(1, 28, 20);
   private readonly sharedSoiGeom = new THREE.SphereGeometry(1, 32, 24);
   private readonly sharedNodeGeom = new THREE.OctahedronGeometry(1, 0);
+  private scaledMarkers: {
+    mesh: THREE.Mesh;
+    radiusPx: number;
+    label?: CSS2DObject;
+    labelOffsetPx: number;
+    anchor: THREE.Vector3;
+  }[] = [];
 
   constructor() {
     this.group.add(this.dynamicGroup);
   }
 
   private clearDynamic(): void {
+    this.scaledMarkers = [];
     while (this.dynamicGroup.children.length > 0) {
       const obj = this.dynamicGroup.children.pop()!;
       obj.traverse((child) => {
@@ -83,7 +92,8 @@ export class MultiBodySystemLayer {
     overlays: OverlayVisibilityConfig,
     theme: 'dark' | 'light',
     palette: SceneThemePalette,
-    camera: THREE.Camera
+    camera: THREE.Camera,
+    viewportHeightPx = 720
   ): void {
     this.clearDynamic();
 
@@ -145,13 +155,11 @@ export class MultiBodySystemLayer {
         nodeLine.computeLineDistances();
         this.dynamicGroup.add(nodeLine);
 
-        const nodeScale = Math.max(0.55, Math.min(2.2, camera.position.length() * 0.015));
         const anMesh = new THREE.Mesh(
           this.sharedNodeGeom,
           new THREE.MeshBasicMaterial({ color: palette.nodeLine })
         );
         anMesh.position.copy(anScene);
-        anMesh.scale.setScalar(nodeScale);
         this.dynamicGroup.add(anMesh);
 
         const dnMesh = new THREE.Mesh(
@@ -159,18 +167,23 @@ export class MultiBodySystemLayer {
           new THREE.MeshBasicMaterial({ color: palette.nodeLine })
         );
         dnMesh.position.copy(dnScene);
-        dnMesh.scale.setScalar(nodeScale);
         this.dynamicGroup.add(dnMesh);
 
+        let anTag: CSS2DObject | undefined;
+        let dnTag: CSS2DObject | undefined;
         if (overlays.labels) {
-          const anTag = createTag('Moon AN', '#e879f9', labelBg, labelBorder);
-          anTag.position.copy(anScene).add(new THREE.Vector3(0, nodeScale * 1.9, 0));
+          anTag = createTag('Moon AN', '#e879f9', labelBg, labelBorder);
+          anTag.position.copy(anScene);
           this.dynamicGroup.add(anTag);
 
-          const dnTag = createTag('Moon DN', '#e879f9', labelBg, labelBorder);
-          dnTag.position.copy(dnScene).add(new THREE.Vector3(0, nodeScale * 1.9, 0));
+          dnTag = createTag('Moon DN', '#e879f9', labelBg, labelBorder);
+          dnTag.position.copy(dnScene);
           this.dynamicGroup.add(dnTag);
         }
+        this.scaledMarkers.push(
+          { mesh: anMesh, radiusPx: 6, label: anTag, labelOffsetPx: 15, anchor: anScene.clone() },
+          { mesh: dnMesh, radiusPx: 6, label: dnTag, labelOffsetPx: 15, anchor: dnScene.clone() }
+        );
       }
     }
 
@@ -264,7 +277,6 @@ export class MultiBodySystemLayer {
     }
 
     // 3. Render SOI Entry / Exit markers and encounter ghost rings (shows where target body WILL BE at encounter!)
-    const markerScale = Math.max(0.28, Math.min(4.2, camera.position.length() * 0.014));
     for (const ev of view.soiEvents) {
       const evPos = localBodyPosToScene(ev.r, ev.bodyId, ev.epochSec, ctx);
       const isEnter = ev.kind === 'soi_enter';
@@ -275,19 +287,26 @@ export class MultiBodySystemLayer {
         new THREE.MeshBasicMaterial({ color: evColor })
       );
       marker.position.copy(evPos);
-      marker.scale.setScalar(markerScale);
       this.dynamicGroup.add(marker);
 
+      let evTag: CSS2DObject | undefined;
       if (overlays.labels) {
         const toBodyId = (ev.metadata?.toBody as BodyId | undefined) ?? ev.bodyId;
         const fromBodyId = (ev.metadata?.fromBody as BodyId | undefined) ?? ev.bodyId;
         const text = isEnter
           ? `SOI In: ${CELESTIAL_BODIES[toBodyId].name}`
           : `SOI Out: ${CELESTIAL_BODIES[fromBodyId].name}`;
-        const tag = createTag(text, isEnter ? '#34d399' : '#fbbf24', labelBg, labelBorder);
-        tag.position.copy(evPos).add(new THREE.Vector3(0, markerScale * 1.9, 0));
-        this.dynamicGroup.add(tag);
+        evTag = createTag(text, isEnter ? '#34d399' : '#fbbf24', labelBg, labelBorder);
+        evTag.position.copy(evPos);
+        this.dynamicGroup.add(evTag);
       }
+      this.scaledMarkers.push({
+        mesh: marker,
+        radiusPx: 6,
+        label: evTag,
+        labelOffsetPx: 15,
+        anchor: evPos.clone(),
+      });
 
       // Draw faint ghost ring of target body's SOI at the encounter epoch when viewing from root body!
       if (isEnter && ctx.focusBodyId === rootId) {
@@ -347,7 +366,6 @@ export class MultiBodySystemLayer {
       const lPoints = computeLagrangePoints(sys);
       const xEarthBary = -sys.muStar * sys.distanceMeters;
       const theta = ctx.cameraFrame === 'corotating' ? 0 : sys.omegaSyn * ctx.simTimeSec;
-      const lpScale = Math.max(0.55, Math.min(2.6, camera.position.length() * 0.015));
 
       // Subtle Earth-Moon synodic axis line (through L3 - Earth - L1 - Moon - L2)
       const l3 = lPoints.find((p) => p.id === 'L3')!;
@@ -391,7 +409,6 @@ export class MultiBodySystemLayer {
           new THREE.MeshBasicMaterial({ color: colorHex })
         );
         mesh.position.copy(lpScene);
-        mesh.scale.setScalar(lpScale);
         this.dynamicGroup.add(mesh);
 
         if (isStable) {
@@ -412,11 +429,34 @@ export class MultiBodySystemLayer {
           this.dynamicGroup.add(triLine);
         }
 
+        let lpTag: CSS2DObject | undefined;
         if (overlays.labels) {
-          const tag = createTag(lp.label, textHex, labelBg, labelBorder);
-          tag.position.copy(lpScene).add(new THREE.Vector3(0, lpScale * 1.9, 0));
-          this.dynamicGroup.add(tag);
+          lpTag = createTag(lp.label, textHex, labelBg, labelBorder);
+          lpTag.position.copy(lpScene);
+          this.dynamicGroup.add(lpTag);
         }
+        this.scaledMarkers.push({
+          mesh,
+          radiusPx: 6.5,
+          label: lpTag,
+          labelOffsetPx: 16,
+          anchor: lpScene.clone(),
+        });
+      }
+    }
+
+    this.updateCameraScale(camera, viewportHeightPx);
+  }
+
+  updateCameraScale(camera: THREE.Camera, viewportHeightPx = 720): void {
+    if (!this.group.visible) return;
+    for (const item of this.scaledMarkers) {
+      item.mesh.scale.setScalar(
+        screenConstantScale(item.anchor, camera, viewportHeightPx, item.radiusPx, 1)
+      );
+      if (item.label) {
+        const upPx = worldUnitsPerPixel(item.anchor, camera, viewportHeightPx) * item.labelOffsetPx;
+        item.label.position.set(item.anchor.x, item.anchor.y + upPx, item.anchor.z);
       }
     }
   }

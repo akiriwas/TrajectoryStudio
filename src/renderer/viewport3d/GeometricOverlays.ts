@@ -4,6 +4,7 @@ import type { CelestialBody } from '../../physics/types';
 import type { CoeHighlightKey, DerivedSimulationView, OverlayVisibilityConfig } from '../../state/types';
 import type { SceneScaleContext } from '../scale';
 import { physicsDirToScene, physicsToScene } from '../scale';
+import { screenConstantScale, worldUnitsPerPixel } from '../screenScale';
 import type { SceneThemePalette } from '../themePalette';
 import { getOrbitalFrameBasis } from '../../physics/kepler/coe';
 import { add, cross, normalize, scale } from '../../physics/math/vec3';
@@ -43,6 +44,7 @@ function createArrowMesh(color: number): {
   cone: THREE.Mesh;
   lineMat: THREE.LineBasicMaterial;
   coneMat: THREE.MeshBasicMaterial;
+  lastLen: number;
 } {
   const group = new THREE.Group();
   const lineMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 });
@@ -50,7 +52,7 @@ function createArrowMesh(color: number): {
   const coneMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
   const cone = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.18, 12), coneMat);
   group.add(line, cone);
-  return { group, line, cone, lineMat, coneMat };
+  return { group, line, cone, lineMat, coneMat, lastLen: 0 };
 }
 
 function updateArrow(
@@ -61,6 +63,7 @@ function updateArrow(
   opacity: number
 ): void {
   const len = vec.length();
+  arrow.lastLen = len;
   if (len < 1e-4) {
     arrow.group.visible = false;
     return;
@@ -76,8 +79,6 @@ function updateArrow(
   arrow.line.geometry.dispose();
   arrow.line.geometry = new THREE.BufferGeometry().setFromPoints([origin, tip]);
 
-  const coneScale = Math.max(0.55, Math.min(2.2, len * 0.22));
-  arrow.cone.scale.setScalar(coneScale);
   arrow.cone.position.copy(tip);
   arrow.cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
 }
@@ -580,6 +581,55 @@ export class GeometricOverlays {
       updateArrow(this.vecEArrow, origin, eDir.multiplyScalar(eLen), palette.vecE, spotlight === 'e' ? 1 : 0.85);
     } else {
       this.vecEArrow.group.visible = false;
+    }
+  }
+
+  /**
+   * Maintains screen-constant pixel sizes for Pe/Ap/AN/DN/Impact dots, vector arrowheads,
+   * and snug pixel-constant vertical offsets for their CSS2D badges across all zoom levels.
+   */
+  updateCameraScale(camera: THREE.Camera, viewportHeightPx = 720): void {
+    const scaleDot = (
+      mesh: THREE.Mesh,
+      baseRadius: number,
+      targetPx: number,
+      label?: CSS2DObject,
+      labelSign = 1
+    ) => {
+      if (!mesh.visible) return;
+      mesh.scale.setScalar(
+        screenConstantScale(mesh.position, camera, viewportHeightPx, targetPx, baseRadius)
+      );
+      if (label && label.visible) {
+        const upPx = worldUnitsPerPixel(mesh.position, camera, viewportHeightPx) * 15 * labelSign;
+        label.position.set(mesh.position.x, mesh.position.y + upPx, mesh.position.z);
+      }
+    };
+
+    scaleDot(this.peMarker, 0.065, 5.5, this.labelPe, 1);
+    scaleDot(this.apMarker, 0.065, 5.5, this.labelAp, 1);
+    scaleDot(this.anMarker, 0.06, 5.0, this.labelAn, 1);
+    scaleDot(this.dnMarker, 0.055, 5.0, this.labelDn, -1);
+    scaleDot(this.impactMarker, 0.085, 6.5, this.labelImpact, 1);
+
+    for (const arrow of [
+      this.vernalArrow,
+      this.vecRArrow,
+      this.vecVArrow,
+      this.vecHArrow,
+      this.vecEArrow,
+    ]) {
+      if (!arrow.group.visible || arrow.lastLen < 1e-4) continue;
+      // Target 4.8 px cone radius (~15.5 px cone height), capped cleanly at 35% of shaft length
+      const desiredScale = screenConstantScale(
+        arrow.cone.position,
+        camera,
+        viewportHeightPx,
+        4.8,
+        0.055
+      );
+      const maxScaleForShaft = (arrow.lastLen * 0.35) / 0.18;
+      arrow.cone.scale.setScalar(Math.min(desiredScale, maxScaleForShaft));
     }
   }
 

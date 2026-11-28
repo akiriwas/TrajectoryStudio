@@ -3,6 +3,7 @@ import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { BurnAxisKey, DerivedSimulationView } from '../../state/types';
 import type { SceneScaleContext } from '../scale';
 import { localBodyDirToScene, localBodyPosToScene } from '../scale';
+import { screenConstantScale, worldUnitsPerPixel } from '../screenScale';
 import type { SceneThemePalette } from '../themePalette';
 import type { EvaluatedManeuverNode } from '../../physics/maneuvers/ledger';
 
@@ -42,7 +43,7 @@ export class ManeuverGizmo {
   private readonly gizmoGroup = new THREE.Group();
   private readonly hitMeshes: THREE.Mesh[] = [];
   private readonly nodeHitMeshes: THREE.Mesh[] = [];
-  private readonly labels: CSS2DObject[] = [];
+  private readonly labels: { obj: CSS2DObject; anchor: THREE.Vector3 }[] = [];
 
   private activeNodeOrigin = new THREE.Vector3();
   private hasActiveGizmo = false;
@@ -88,12 +89,13 @@ export class ManeuverGizmo {
     presentationMode: boolean,
     ctx: SceneScaleContext,
     palette: SceneThemePalette,
-    camera: THREE.Camera
+    camera: THREE.Camera,
+    viewportHeightPx = 720
   ): void {
     // Clean up previous meshes & CSS2D labels
     for (const lbl of this.labels) {
-      lbl.removeFromParent();
-      lbl.element.remove();
+      lbl.obj.removeFromParent();
+      lbl.obj.element.remove();
     }
     this.labels.length = 0;
     this.clearGroup(this.nodeMarkersGroup);
@@ -152,9 +154,9 @@ export class ManeuverGizmo {
             : `${evNode.dvMagnitude.toFixed(0)} m/s`;
         div.textContent = `${evNode.node.label ?? 'Burn'} · ${dvText}`;
         const cssLabel = new CSS2DObject(div);
-        cssLabel.position.copy(pos).add(new THREE.Vector3(0, 0.25, 0));
+        cssLabel.position.copy(pos);
         this.group.add(cssLabel);
-        this.labels.push(cssLabel);
+        this.labels.push({ obj: cssLabel, anchor: pos.clone() });
       }
     }
 
@@ -247,26 +249,30 @@ export class ManeuverGizmo {
       }
     }
 
-    this.updateCameraScale(camera);
+    this.updateCameraScale(camera, viewportHeightPx);
   }
 
-  updateCameraScale(camera: THREE.Camera): void {
+  updateCameraScale(camera: THREE.Camera, viewportHeightPx = 720): void {
     if (this.hasActiveGizmo) {
-      const dist = camera.position.distanceTo(this.activeNodeOrigin);
-      const s = Math.max(0.22, Math.min(18, dist * 0.11));
+      // Arm length 0.88 -> crisp 54 px screen arm radius (~108 px gizmo span) at every zoom!
+      const s = screenConstantScale(this.activeNodeOrigin, camera, viewportHeightPx, 54, 0.88);
       this.gizmoGroup.scale.setScalar(s);
     }
     for (const child of this.nodeMarkersGroup.children) {
-      const dist = camera.position.distanceTo(child.position);
-      const s = Math.max(0.4, Math.min(5, dist * 0.1));
+      // Core sphere radius 0.075 -> crisp 6 px radius (~17.6 px hit sphere) at every zoom!
+      const s = screenConstantScale(child.position, camera, viewportHeightPx, 6, 0.075);
       child.scale.setScalar(s);
+    }
+    for (const lbl of this.labels) {
+      const upPx = worldUnitsPerPixel(lbl.anchor, camera, viewportHeightPx) * 18;
+      lbl.obj.position.set(lbl.anchor.x, lbl.anchor.y + upPx, lbl.anchor.z);
     }
   }
 
   dispose(): void {
     for (const lbl of this.labels) {
-      lbl.removeFromParent();
-      lbl.element.remove();
+      lbl.obj.removeFromParent();
+      lbl.obj.element.remove();
     }
     this.labels.length = 0;
     this.clearGroup(this.nodeMarkersGroup);
