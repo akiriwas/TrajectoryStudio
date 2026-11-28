@@ -492,6 +492,19 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
     await page.waitForTimeout(550);
     await page.screenshot({ path: 'docs/screenshots/rpo-3d-lvlh-prox.png' });
 
+    // 2b. Click V/R-Bar Guide link -> opens Reference Guide scrolled to V-Bar / R-Bar / C-Bar / AE+KOS
+    const [rpoRefPage] = await Promise.all([
+      page.context().waitForEvent('page'),
+      page.getByTestId('rpo-ref-guide-link').click(),
+    ]);
+    await rpoRefPage.waitForLoadState();
+    expect(rpoRefPage.url()).toContain('?view=reference#v-bar');
+    await expect(rpoRefPage.getByTestId('ref-section-v-bar')).toBeVisible();
+    await expect(rpoRefPage.getByTestId('ref-section-r-bar')).toBeVisible();
+    await expect(rpoRefPage.getByTestId('ref-section-c-bar')).toBeVisible();
+    await expect(rpoRefPage.getByTestId('ref-section-approach-ellipsoid-kos')).toBeVisible();
+    await rpoRefPage.close();
+
     // 3. Apply Clohessy-Wiltshire 2-Burn Intercept (30 min transfer) -> closes inside < 1 km!
     await expect(page.getByTestId('cw-targeting-box')).toBeVisible();
     await page.getByTestId('cw-time-30').click();

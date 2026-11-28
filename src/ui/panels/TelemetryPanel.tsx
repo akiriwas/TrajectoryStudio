@@ -328,12 +328,17 @@ export const TelemetryPanel: React.FC = () => {
             }}
           >
             <div className="flex items-center justify-between gap-2">
-              <span
-                className="text-[11px] font-bold uppercase tracking-wider"
+              <a
+                href={getReferenceUrl('lvlh-frame')}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open R-Bar, V-Bar & LVLH Rendezvous Guide in new tab"
+                className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider hover:underline"
                 style={{ color: 'var(--accent-normal)' }}
               >
-                Rendezvous & Intercept
-              </span>
+                <span>Rendezvous & Intercept</span>
+                <ExternalLink className="h-2.5 w-2.5 opacity-80" />
+              </a>
               {view.rendezvous && (
                 <div className="flex items-center gap-0.5 font-mono text-[10px]">
                   {[1, 2, 3, 5].map((orb) => {
@@ -564,9 +569,17 @@ export const TelemetryPanel: React.FC = () => {
                       }}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="font-bold uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
-                          CW 2-Burn Targeting
-                        </span>
+                        <a
+                          href={getReferenceUrl('clohessy-wiltshire')}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Explain Clohessy-Wiltshire relative motion targeting"
+                          className="inline-flex items-center gap-1 font-bold uppercase tracking-wider hover:underline"
+                          style={{ color: 'var(--accent-primary)' }}
+                        >
+                          <span>CW 2-Burn Targeting</span>
+                          <ExternalLink className="h-2.5 w-2.5 opacity-80" />
+                        </a>
                         <div className="flex items-center gap-0.5 font-mono">
                           {[15, 30, 45, 60].map((m) => (
                             <button

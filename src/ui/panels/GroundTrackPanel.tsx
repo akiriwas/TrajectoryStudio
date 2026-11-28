@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Globe, Crosshair, X, Shield } from 'lucide-react';
+import { Globe, Crosshair, X, Shield, HelpCircle } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import {
   computeCurrentState,
@@ -11,6 +11,7 @@ import { computeGroundTrackSeries } from '../../physics/groundtrack/projection';
 import { sampleRelativeTrajectory } from '../../physics/rendezvous/lvlh';
 import { renderGroundTrackCanvas } from '../../renderer/groundtrack/GroundTrackRenderer';
 import { renderRelativeMotionCanvas } from '../../renderer/rendezvous/RelativeMotionRenderer';
+import { getReferenceUrl } from '../../reference/referenceData';
 
 const ORBIT_SPAN_OPTIONS = [1, 1.5, 2, 3];
 const SCALE_OPTIONS: readonly { label: string; km: number | null }[] = [
@@ -268,11 +269,44 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
           {bottomDrawerTab === 'relative_motion' && relativeSeries && (
             <span
               data-testid="rpo-lvlh-readout"
-              className="tabular-nums font-mono text-[11px]"
+              className="inline-flex items-center gap-1 tabular-nums font-mono text-[11px]"
               style={{ color: 'var(--text-secondary)' }}
             >
-              V: <strong style={{ color: 'var(--text-primary)' }}>{fmtMeters(relativeSeries.current.vBarMeters)}</strong> · R:{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>{fmtMeters(relativeSeries.current.rBarMeters)}</strong> · C:{' '}
+              <a
+                href={getReferenceUrl('v-bar')}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="rpo-ref-vbar"
+                title="What is V-Bar? Click to open Reference Guide"
+                className="underline decoration-dotted underline-offset-2 hover:opacity-80"
+                style={{ color: 'var(--accent-prograde)' }}
+              >
+                V:
+              </a>{' '}
+              <strong style={{ color: 'var(--text-primary)' }}>{fmtMeters(relativeSeries.current.vBarMeters)}</strong> ·{' '}
+              <a
+                href={getReferenceUrl('r-bar')}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="rpo-ref-rbar"
+                title="What is R-Bar? Click to open Reference Guide"
+                className="underline decoration-dotted underline-offset-2 hover:opacity-80"
+                style={{ color: 'var(--accent-primary)' }}
+              >
+                R:
+              </a>{' '}
+              <strong style={{ color: 'var(--text-primary)' }}>{fmtMeters(relativeSeries.current.rBarMeters)}</strong> ·{' '}
+              <a
+                href={getReferenceUrl('c-bar')}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="rpo-ref-cbar"
+                title="What is C-Bar? Click to open Reference Guide"
+                className="underline decoration-dotted underline-offset-2 hover:opacity-80"
+                style={{ color: 'var(--accent-normal)' }}
+              >
+                C:
+              </a>{' '}
               <strong
                 style={{
                   color:
@@ -329,6 +363,22 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
                 <Shield className="h-3 w-3" />
                 <span>AE/KOS</span>
               </button>
+              <a
+                href={getReferenceUrl('v-bar')}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="rpo-ref-guide-link"
+                title="Open V-Bar, R-Bar, C-Bar & Approach Ellipsoid Reference Guide"
+                className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors hover:opacity-85"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  background: 'var(--bg-canvas)',
+                  color: 'var(--accent-primary)',
+                }}
+              >
+                <HelpCircle className="h-3 w-3" />
+                <span>V/R-Bar Guide</span>
+              </a>
               <span style={{ color: 'var(--text-muted)' }}>Scale:</span>
               {SCALE_OPTIONS.map((opt) => (
                 <button
