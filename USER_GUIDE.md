@@ -47,7 +47,7 @@ Vite prints your **Network** URL (e.g., `http://<your-lan-ip>:5173`). Open that 
 - **Equator:** Edge-on view of the equatorial plane (great for seeing Inclination $i$)
 - **Polar:** Top-down view from above the North Pole (great for seeing RAAN $\Omega$ and orbital eccentricity $e$)
 - **Plane:** Looks straight down the orbital angular momentum vector $\vec{h}$ (face-on view of the ellipse)
-- **Chase:** Follows the moving spacecraft smoothly along its orbit
+- **Chase:** Rides smoothly with the moving spacecraft in its local orbital frame (trailing slightly behind and radially above the curved horizon) with automatic planet-occlusion avoidance so Earth, the Moon, or planets never block your view—and you can still drag or scroll to adjust your Chase angle freely!
 
 ---
 
