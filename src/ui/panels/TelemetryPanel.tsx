@@ -119,6 +119,7 @@ export const TelemetryPanel: React.FC = () => {
   const setSimTime = useTrajectoryStore((s) => s.setSimTime);
   const setActiveTargetId = useTrajectoryStore((s) => s.setActiveTargetId);
   const setRendezvousLookaheadOrbits = useTrajectoryStore((s) => s.setRendezvousLookaheadOrbits);
+  const openRelativeMotionPlot = useTrajectoryStore((s) => s.openRelativeMotionPlot);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
 
   const view = useMemo(
@@ -446,6 +447,19 @@ export const TelemetryPanel: React.FC = () => {
                 </dl>
 
                 <div className="flex flex-wrap gap-1 pt-0.5">
+                  <button
+                    type="button"
+                    data-testid="open-rpo-plot-btn"
+                    onClick={() => openRelativeMotionPlot()}
+                    className="rounded border px-2 py-1 text-[10px] font-semibold"
+                    style={{
+                      borderColor: 'var(--accent-normal)',
+                      background: 'color-mix(in srgb, var(--accent-normal) 14%, var(--bg-canvas))',
+                      color: 'var(--accent-normal)',
+                    }}
+                  >
+                    V-Bar / R-Bar Plot
+                  </button>
                   <button
                     type="button"
                     data-testid="rpo-jump-ca"
@@ -1162,6 +1176,20 @@ export const TelemetryPanel: React.FC = () => {
                 { tex: String.raw`\nu`, label: 'True Anom.', refId: 'true-anomaly' },
               ]}
             />
+            {view.rendezvous && (
+              <EquationCard
+                title="Clohessy–Wiltshire (Hill’s) Relative Motion"
+                refId="clohessy-wiltshire"
+                formula={String.raw`\ddot{x} - 2n\dot{y} - 3n^2 x = 0, \quad \ddot{y} + 2n\dot{x} = 0`}
+                live={String.raw`n = ${(Math.sqrt(body.mu / Math.max(1, coe.currentRadius ** 3)) * 1e3).toFixed(3)}\times 10^{-3}\text{ rad/s}, \quad \Delta\theta = ${view.rendezvous.phaseAngleDeg.toFixed(1)}^\circ`}
+                variables={[
+                  { tex: 'x', label: 'R-Bar', refId: 'lvlh-frame' },
+                  { tex: 'y', label: 'V-Bar', refId: 'lvlh-frame' },
+                  { tex: 'z', label: 'C-Bar', refId: 'lvlh-frame' },
+                  { tex: 'n', label: 'Mean Motion', refId: 'clohessy-wiltshire' },
+                ]}
+              />
+            )}
             <a
               href={getReferenceUrl('vnb-frame')}
               target="_blank"

@@ -451,6 +451,18 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
     // After applying exact braking burn, relative velocity at CA drops to ~0.0 m/s!
     await expect(page.getByTestId('rpo-ca-vrel')).toContainText('0.0 m/s');
 
+    // 3. RPO Sprint 2: Load 2:1 Safety Ellipse ("Football" Fly-Around) -> auto-opens V-Bar / R-Bar LVLH plot!
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-rpo-football').click();
+    await expect(page.getByTestId('relative-motion-canvas')).toBeVisible();
+    await expect(page.getByTestId('rpo-lvlh-readout')).toContainText('R:');
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: 'docs/screenshots/rpo-vbar-rbar-plot.png' });
+
+    // Switch to Live Math tab and verify Clohessy-Wiltshire equation card renders!
+    await page.getByTestId('tab-live-math').click();
+    await expect(page.getByTestId('eq-link-clohessy-wiltshire')).toBeVisible();
+
     expect(consoleErrors).toEqual([]);
   });
 });
