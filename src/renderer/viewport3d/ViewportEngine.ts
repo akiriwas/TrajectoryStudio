@@ -530,7 +530,9 @@ export class ViewportEngine {
       viewport.simTimeSec,
       viewport.editingBaselineGhost,
       viewport.numericalSegmentCache,
-      viewport.activeStationId
+      viewport.activeStationId,
+      viewport.activeTargetId,
+      viewport.rendezvousLookaheadOrbits
     );
     this.latestDerivedView = view;
 
@@ -585,7 +587,7 @@ export class ViewportEngine {
       viewport.theme,
       this.camera
     );
-    this.orbitLines.update(view, ctx, palette, this.camera);
+    this.orbitLines.update(view, ctx, palette, this.camera, viewport.overlays.labels);
 
     // Show body-centered COE geometric overlays when focused on the spacecraft's active body (not in CR3BP Co-Rotating view)
     const showLocalCoeOverlays =

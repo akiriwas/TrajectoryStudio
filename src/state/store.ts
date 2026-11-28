@@ -2,9 +2,14 @@ import { create } from 'zustand';
 import {
   CELESTIAL_BODIES,
   DEFAULT_EARTH_COE,
+  DEG_TO_RAD,
   getBody,
 } from '../physics/constants/bodies';
-import { editSingleOrbitalElement, elementsToStateVector } from '../physics/kepler/coe';
+import {
+  editSingleOrbitalElement,
+  elementsToStateVector,
+  stateVectorToElements,
+} from '../physics/kepler/coe';
 import { evaluateManeuverChain, propagateWithLedger } from '../physics/maneuvers/ledger';
 import { propagatePatchedConicsState } from '../physics/propagators/patchedConics';
 import { createCr3bpL2HaloState } from '../physics/propagators/cr3bpNbody';
@@ -147,6 +152,8 @@ export interface TrajectoryStoreState {
   setCameraFrame: (frame: 'inertial' | 'corotating') => void;
   setFocusBody: (bodyId: BodyId) => void;
   setActiveStationId: (stationId: string | null) => void;
+  setActiveTargetId: (targetId: string | null) => void;
+  setRendezvousLookaheadOrbits: (orbits: number) => void;
   setOverlay: <K extends keyof OverlayVisibilityConfig>(key: K, value: OverlayVisibilityConfig[K]) => void;
   applyOverlayPreset: (preset: 'full' | 'minimal') => void;
   toggleGroundTrack: () => void;
@@ -252,6 +259,10 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
         cameraPresetNonce: 0,
         focusBodyId: seedDoc.primaryBodyId,
         activeStationId: null,
+        activeTargetId:
+          seedDoc.rendezvousTargets?.[0]?.id ??
+          (seedDoc.targetGhost?.renderMovingTarget ? seedDoc.targetGhost.id : null),
+        rendezvousLookaheadOrbits: 2,
         overlays: DEFAULT_OVERLAYS,
         activeDrawer: 'none',
         groundTrackOpen: false,
@@ -760,6 +771,96 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
               return true;
             }
 
+            case 'ADD_RENDEZVOUS_TARGET': {
+              const existing = doc.rendezvousTargets ?? [];
+              if (existing.length >= 4) {
+                pushError(
+                  makeError(
+                    'user_input',
+                    'MAX_RENDEZVOUS_TARGETS',
+                    'Maximum of 4 simultaneous rendezvous targets reached.'
+                  )
+                );
+                return false;
+              }
+              const current = computeCurrentState(doc, viewport.simTimeSec, viewport.numericalSegmentCache);
+              const targetBody = getBody(current.bodyId);
+              const chaserCoe = stateVectorToElements(current, targetBody.mu, doc.editorNominalAngles);
+              const altMeters = Math.max(50_000, command.altitudeKm * 1000);
+              const targetRadius = targetBody.radius + altMeters;
+              const chaserArgLat =
+                (chaserCoe.argPeriapsis + chaserCoe.trueAnomaly) % (2 * Math.PI);
+              const targetNu =
+                (((chaserArgLat + command.phaseOffsetDeg * DEG_TO_RAD) % (2 * Math.PI)) +
+                  2 * Math.PI) %
+                (2 * Math.PI);
+              const targetState = elementsToStateVector(
+                {
+                  semiMajorAxis: targetRadius,
+                  eccentricity: 0,
+                  inclination: chaserCoe.inclination,
+                  raan: chaserCoe.raan,
+                  argPeriapsis: 0,
+                  trueAnomaly: targetNu,
+                },
+                targetBody.mu,
+                viewport.simTimeSec,
+                current.bodyId
+              );
+              const paletteCycle = ['#38bdf8', '#c084fc', '#34d399', '#fb7185'];
+              const newTarget = {
+                id: `tgt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                label: command.label.trim().slice(0, 64) || `Target #${existing.length + 1}`,
+                state: targetState,
+                physicsModelId: 'keplerian' as const,
+                color: command.color ?? paletteCycle[existing.length % paletteCycle.length],
+                renderMovingTarget: true,
+              };
+              applyDocumentMutation({
+                ...doc,
+                rendezvousTargets: [...existing, newTarget],
+              });
+              set((s) => ({
+                viewport: { ...s.viewport, activeTargetId: newTarget.id },
+              }));
+              return true;
+            }
+
+            case 'REMOVE_RENDEZVOUS_TARGET': {
+              const existing = doc.rendezvousTargets ?? [];
+              const nextTargets = existing.filter((t) => t.id !== command.id);
+              applyDocumentMutation({
+                ...doc,
+                rendezvousTargets: nextTargets.length > 0 ? nextTargets : undefined,
+              });
+              if (viewport.activeTargetId === command.id) {
+                set((s) => ({
+                  viewport: {
+                    ...s.viewport,
+                    activeTargetId:
+                      nextTargets[0]?.id ??
+                      (doc.targetGhost?.renderMovingTarget ? doc.targetGhost.id : null),
+                  },
+                }));
+              }
+              return true;
+            }
+
+            case 'CLEAR_RENDEZVOUS_TARGETS': {
+              if (!doc.rendezvousTargets || doc.rendezvousTargets.length === 0) return false;
+              applyDocumentMutation({
+                ...doc,
+                rendezvousTargets: undefined,
+              });
+              set((s) => ({
+                viewport: {
+                  ...s.viewport,
+                  activeTargetId: doc.targetGhost?.renderMovingTarget ? doc.targetGhost.id : null,
+                },
+              }));
+              return true;
+            }
+
             case 'SET_MODE': {
               if (doc.meta.mode === command.mode) return true;
               applyDocumentMutation({
@@ -848,6 +949,7 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                 maneuverLedger: [],
                 pinnedGhosts: [],
                 targetGhost: undefined,
+                rendezvousTargets: undefined,
                 editorNominalAngles: { raan: 0, argPeriapsis: 0 },
               });
 
@@ -1052,6 +1154,9 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                   isPlaying: false,
                   selectedNodeId: null,
                   focusBodyId: baselineFocus,
+                  activeTargetId:
+                    baseline.rendezvousTargets?.[0]?.id ??
+                    (baseline.targetGhost?.renderMovingTarget ? baseline.targetGhost.id : null),
                   nuClampedNotice: false,
                 },
               }));
@@ -1120,6 +1225,9 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
                     selectedNodeId: null,
                     editingBaselineGhost: null,
                     focusBodyId: initialFocus,
+                    activeTargetId:
+                      loaded.rendezvousTargets?.[0]?.id ??
+                      (loaded.targetGhost?.renderMovingTarget ? loaded.targetGhost.id : null),
                     cameraFrame:
                       loaded.bodySystemId === 'earth_moon_cr3bp' ? 'corotating' : 'inertial',
                     cameraPreset: shouldReframe ? 'free' : s.viewport.cameraPreset,
@@ -1334,6 +1442,25 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
           viewport: {
             ...s.viewport,
             activeStationId: stationId,
+          },
+        }));
+      },
+
+      setActiveTargetId(targetId) {
+        set((s) => ({
+          viewport: {
+            ...s.viewport,
+            activeTargetId: targetId,
+          },
+        }));
+      },
+
+      setRendezvousLookaheadOrbits(orbits) {
+        const clamped = Math.max(1, Math.min(5, Math.round(orbits)));
+        set((s) => ({
+          viewport: {
+            ...s.viewport,
+            rendezvousLookaheadOrbits: clamped,
           },
         }));
       },

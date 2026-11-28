@@ -111,14 +111,28 @@ export const TelemetryPanel: React.FC = () => {
   const activeBurnAxis = useTrajectoryStore((s) => s.viewport.activeBurnAxis);
   const cameraFrame = useTrajectoryStore((s) => s.viewport.cameraFrame);
   const activeStationId = useTrajectoryStore((s) => s.viewport.activeStationId);
+  const activeTargetId = useTrajectoryStore((s) => s.viewport.activeTargetId);
+  const rendezvousLookaheadOrbits = useTrajectoryStore((s) => s.viewport.rendezvousLookaheadOrbits);
   const earthShadowOn = useTrajectoryStore((s) => s.viewport.overlays.earthShadow);
   const setFocusBody = useTrajectoryStore((s) => s.setFocusBody);
   const setCameraFrame = useTrajectoryStore((s) => s.setCameraFrame);
   const setSimTime = useTrajectoryStore((s) => s.setSimTime);
+  const setActiveTargetId = useTrajectoryStore((s) => s.setActiveTargetId);
+  const setRendezvousLookaheadOrbits = useTrajectoryStore((s) => s.setRendezvousLookaheadOrbits);
+  const dispatch = useTrajectoryStore((s) => s.dispatch);
 
   const view = useMemo(
-    () => computeDerivedView(doc, simTimeSec, baselineGhost, numericalCache, activeStationId),
-    [doc, simTimeSec, baselineGhost, numericalCache, activeStationId]
+    () =>
+      computeDerivedView(
+        doc,
+        simTimeSec,
+        baselineGhost,
+        numericalCache,
+        activeStationId,
+        activeTargetId,
+        rendezvousLookaheadOrbits
+      ),
+    [doc, simTimeSec, baselineGhost, numericalCache, activeStationId, activeTargetId, rendezvousLookaheadOrbits]
   );
 
   const body = getBody(view.activeBodyId);
@@ -290,6 +304,226 @@ export const TelemetryPanel: React.FC = () => {
               </p>
             </div>
           </div>
+        )}
+
+        {/* Multi-Target Rendezvous & Closest Approach Card (High Priority When Active) */}
+        {(view.rendezvous || view.closestApproach) && (
+          <section
+            data-testid="rendezvous-card"
+            className="space-y-2 rounded-lg border p-2.5 text-xs"
+            style={{
+              borderColor: 'var(--accent-normal)',
+              background: 'color-mix(in srgb, var(--accent-normal) 10%, var(--surface-elevated))',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-bold uppercase tracking-wider"
+                style={{ color: 'var(--accent-normal)' }}
+              >
+                Rendezvous & Intercept
+              </span>
+              {view.rendezvous && (
+                <div className="flex items-center gap-0.5 font-mono text-[10px]">
+                  {[1, 2, 3, 5].map((orb) => {
+                    const active = rendezvousLookaheadOrbits === orb;
+                    return (
+                      <button
+                        key={orb}
+                        type="button"
+                        data-testid={`rpo-lookahead-${orb}`}
+                        onClick={() => setRendezvousLookaheadOrbits(orb)}
+                        title={`Search ${orb} orbit(s) ahead for closest approach`}
+                        className="rounded px-1.5 py-0.5 font-semibold"
+                        style={{
+                          background: active ? 'var(--accent-normal)' : 'var(--bg-canvas)',
+                          color: active ? '#070b14' : 'var(--text-muted)',
+                        }}
+                      >
+                        {orb}×
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Active Target Switcher (e.g. Artemis III: Blue Moon Mk2 | Starship V3 HLS) */}
+            {view.rendezvousTargetsView.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {view.rendezvousTargetsView.map((t) => (
+                  <button
+                    key={t.snapshot.id}
+                    type="button"
+                    data-testid={`rpo-target-${t.snapshot.id}`}
+                    onClick={() => setActiveTargetId(t.snapshot.id)}
+                    className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors"
+                    style={{
+                      borderColor: t.isActive
+                        ? (t.snapshot.color ?? 'var(--accent-normal)')
+                        : 'var(--border-strong)',
+                      background: t.isActive
+                        ? 'color-mix(in srgb, var(--accent-normal) 18%, var(--bg-canvas))'
+                        : 'var(--bg-canvas)',
+                      color: t.isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ background: t.snapshot.color ?? '#a78bfa' }}
+                    />
+                    <span className="truncate">{t.snapshot.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {view.rendezvous ? (
+              <>
+                <dl className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+                  <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                    <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      Closest Approach
+                    </dt>
+                    <dd
+                      data-testid="rpo-ca-distance"
+                      className="tabular-nums font-bold"
+                      style={{
+                        color:
+                          view.rendezvous.closestApproach.distanceMeters < 2000
+                            ? 'var(--accent-prograde)'
+                            : 'var(--text-primary)',
+                      }}
+                    >
+                      {view.rendezvous.closestApproach.distanceMeters < 1000
+                        ? `${Math.round(view.rendezvous.closestApproach.distanceMeters)} m`
+                        : `${(view.rendezvous.closestApproach.distanceMeters / 1000).toFixed(2)} km`}
+                    </dd>
+                  </div>
+                  <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                    <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      Rel. Speed @ CA
+                    </dt>
+                    <dd
+                      data-testid="rpo-ca-vrel"
+                      className="tabular-nums font-bold"
+                      style={{
+                        color:
+                          view.rendezvous.closestApproach.relativeSpeedMps < 5
+                            ? 'var(--accent-prograde)'
+                            : 'var(--text-primary)',
+                      }}
+                    >
+                      {view.rendezvous.closestApproach.relativeSpeedMps >= 1000
+                        ? `${(view.rendezvous.closestApproach.relativeSpeedMps / 1000).toFixed(2)} km/s`
+                        : `${view.rendezvous.closestApproach.relativeSpeedMps.toFixed(1)} m/s`}
+                    </dd>
+                  </div>
+                  <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                    <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      Phase Angle (Δθ)
+                    </dt>
+                    <dd className="tabular-nums font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {view.rendezvous.phaseAngleDeg >= 0 ? '+' : ''}
+                      {view.rendezvous.phaseAngleDeg.toFixed(1)}°{' '}
+                      <span className="text-[9px]" style={{ color: 'var(--text-muted)' }}>
+                        {view.rendezvous.phaseAngleDeg >= 0 ? 'ahead' : 'behind'}
+                      </span>
+                    </dd>
+                  </div>
+                  <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                    <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      Range / Closing
+                    </dt>
+                    <dd className="tabular-nums font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {view.rendezvous.currentRangeMeters < 1000
+                        ? `${Math.round(view.rendezvous.currentRangeMeters)} m`
+                        : `${(view.rendezvous.currentRangeMeters / 1000).toFixed(1)} km`}{' '}
+                      · {view.rendezvous.closingRateMps >= 0 ? '+' : ''}
+                      {view.rendezvous.closingRateMps.toFixed(0)} m/s
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  <button
+                    type="button"
+                    data-testid="rpo-jump-ca"
+                    onClick={() => setSimTime(view.rendezvous!.closestApproach.epochSec)}
+                    className="rounded border px-2 py-1 text-[10px] font-semibold"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      background: 'var(--bg-canvas)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    Jump to CA (T+{formatDuration(view.rendezvous.closestApproach.epochSec - doc.scenarioEpochSec)})
+                  </button>
+
+                  {!doc.meta.locks.includes('maneuvers.all') &&
+                    !doc.meta.locks.includes('maneuvers.add') &&
+                    !doc.meta.activeLessonId && (
+                      <>
+                        <button
+                          type="button"
+                          data-testid="rpo-add-burn-ca"
+                          onClick={() =>
+                            dispatch({
+                              type: 'ADD_MANEUVER_NODE',
+                              burnEpochSec: view.rendezvous!.closestApproach.epochSec,
+                              dvVnb: [0, 0, 0],
+                              label: `Burn @ CA (${view.rendezvous!.targetLabel.split(' ')[0]})`,
+                            })
+                          }
+                          className="rounded border px-2 py-1 text-[10px] font-semibold"
+                          style={{
+                            borderColor: 'var(--accent-warning)',
+                            background: 'var(--bg-canvas)',
+                            color: 'var(--accent-warning)',
+                          }}
+                        >
+                          + Burn @ CA
+                        </button>
+                        {view.rendezvous.brakingDvMagMps > 0.2 && (
+                          <button
+                            type="button"
+                            data-testid="rpo-match-velocity"
+                            onClick={() =>
+                              dispatch({
+                                type: 'ADD_MANEUVER_NODE',
+                                burnEpochSec: view.rendezvous!.closestApproach.epochSec,
+                                dvVnb: view.rendezvous!.brakingDvVnb,
+                                label: `Match Vel (${view.rendezvous!.targetLabel.split(' ')[0]})`,
+                              })
+                            }
+                            title={`Apply exact ${view.rendezvous.brakingDvMagMps.toFixed(1)} m/s velocity-matching burn at closest approach`}
+                            className="rounded border px-2 py-1 text-[10px] font-semibold"
+                            style={{
+                              borderColor: 'var(--accent-prograde)',
+                              background: 'color-mix(in srgb, var(--accent-prograde) 14%, var(--bg-canvas))',
+                              color: 'var(--accent-prograde)',
+                            }}
+                          >
+                            Match Vel @ CA ({view.rendezvous.brakingDvMagMps.toFixed(0)} m/s)
+                          </button>
+                        )}
+                      </>
+                    )}
+                </div>
+              </>
+            ) : (
+              view.closestApproach && (
+                <div className="tabular-nums mt-1 flex items-baseline justify-between font-mono">
+                  <span className="text-sm font-bold">
+                    {(view.closestApproach.distanceMeters / 1000).toFixed(1)} km
+                  </span>
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    v_rel {(view.closestApproach.relativeSpeedMps / 1000).toFixed(2)} km/s
+                  </span>
+                </div>
+              )
+            )}
+          </section>
         )}
 
         {/* Patched Conics Active SOI & Flyby Analytics Card (M4b Advanced Mode) */}
@@ -781,29 +1015,6 @@ export const TelemetryPanel: React.FC = () => {
               <DeltaChip label="ΔEccentricity" value={formatSigned(comparison.deltas.deltaEcc, 3, '')} refId="eccentricity" />
               <DeltaChip label="ΔEnergy (ε)" value={formatSigned(comparison.deltas.deltaEnergyMjPerKg, 2, 'MJ/kg')} refId="specific-energy" />
             </dl>
-          </section>
-        )}
-
-        {/* Closest Approach Card (Rendezvous / Moving Target) */}
-        {view.closestApproach && (
-          <section
-            className="rounded-lg border p-2.5 text-xs"
-            style={{
-              borderColor: 'var(--accent-normal)',
-              background: 'color-mix(in srgb, var(--accent-normal) 10%, var(--surface-elevated))',
-            }}
-          >
-            <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-normal)' }}>
-              Target Closest Approach
-            </div>
-            <div className="tabular-nums mt-1 flex items-baseline justify-between font-mono">
-              <span className="text-sm font-bold">
-                {(view.closestApproach.distanceMeters / 1000).toFixed(1)} km
-              </span>
-              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                v_rel {(view.closestApproach.relativeSpeedMps / 1000).toFixed(2)} km/s
-              </span>
-            </div>
           </section>
         )}
 

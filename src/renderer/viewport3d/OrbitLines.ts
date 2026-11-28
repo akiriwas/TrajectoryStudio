@@ -1,10 +1,27 @@
 import * as THREE from 'three';
+import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { DerivedSimulationView } from '../../state/types';
 import type { SceneScaleContext } from '../scale';
-import { localBodyPosToScene, physicsToScene } from '../scale';
+import { localBodyPosToScene } from '../scale';
 import type { SceneThemePalette } from '../themePalette';
 import type { TrajectorySegment } from '../../physics/types';
 import { getSystemRootBody } from '../../physics/ephemeris/analytical';
+
+function makeBadge(text: string, colorHex: string, borderHex?: string): CSS2DObject {
+  const div = document.createElement('div');
+  div.textContent = text;
+  div.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+  div.style.fontSize = '10px';
+  div.style.fontWeight = '700';
+  div.style.padding = '1px 5px';
+  div.style.borderRadius = '4px';
+  div.style.background = 'rgba(7, 11, 20, 0.84)';
+  div.style.border = `1px solid ${borderHex ?? colorHex}`;
+  div.style.color = colorHex;
+  div.style.whiteSpace = 'nowrap';
+  div.style.pointerEvents = 'none';
+  return new CSS2DObject(div);
+}
 
 function segmentToPositions(segment: TrajectorySegment, ctx: SceneScaleContext): Float32Array {
   const count = segment.samples.length / 7;
@@ -42,8 +59,12 @@ export class OrbitLines {
 
   private readonly targetGhostLine: THREE.Line;
   private readonly targetGhostMat: THREE.LineDashedMaterial;
-  private readonly targetSpacecraft: THREE.Mesh;
+  private readonly multiTargetsGroup = new THREE.Group();
+  private targetMarkers: THREE.Mesh[] = [];
   private readonly closestApproachLine: THREE.Line;
+  private readonly caChaserMarker: THREE.Mesh;
+  private readonly caTargetMarker: THREE.Mesh;
+  private readonly caBadge: CSS2DObject;
 
   private readonly spacecraftGroup = new THREE.Group();
   private readonly spacecraftCore: THREE.Mesh;
@@ -79,7 +100,7 @@ export class OrbitLines {
 
     this.group.add(this.pinnedGroup);
 
-    // Lesson / Rendezvous Target Ghost + Moving Target + Closest Approach Line
+    // Lesson / Rendezvous Target Ghost + Multi-Target Group + KSP-Style Closest Approach Chevrons
     this.targetGhostMat = new THREE.LineDashedMaterial({
       color: 0xa78bfa,
       dashSize: 0.2,
@@ -91,22 +112,40 @@ export class OrbitLines {
     this.targetGhostLine.visible = false;
     this.targetGhostLine.frustumCulled = false;
 
-    this.targetSpacecraft = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.08, 0),
-      new THREE.MeshBasicMaterial({ color: 0xa78bfa })
-    );
-    this.targetSpacecraft.visible = false;
-
     this.closestApproachLine = new THREE.Line(
       new THREE.BufferGeometry(),
       new THREE.LineDashedMaterial({
-        color: 0xa78bfa,
+        color: 0xf472b6,
         dashSize: 0.08,
         gapSize: 0.06,
       })
     );
     this.closestApproachLine.visible = false;
-    this.group.add(this.targetGhostLine, this.targetSpacecraft, this.closestApproachLine);
+
+    this.caChaserMarker = new THREE.Mesh(
+      new THREE.ConeGeometry(0.065, 0.14, 4),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+    );
+    this.caChaserMarker.visible = false;
+
+    this.caTargetMarker = new THREE.Mesh(
+      new THREE.ConeGeometry(0.065, 0.14, 4),
+      new THREE.MeshBasicMaterial({ color: 0xf472b6 })
+    );
+    this.caTargetMarker.rotation.x = Math.PI;
+    this.caTargetMarker.visible = false;
+
+    this.caBadge = makeBadge('CA', '#f472b6');
+    this.caBadge.visible = false;
+
+    this.group.add(
+      this.targetGhostLine,
+      this.multiTargetsGroup,
+      this.closestApproachLine,
+      this.caChaserMarker,
+      this.caTargetMarker,
+      this.caBadge
+    );
 
     // Spacecraft beacon marker (octahedron core + ring halo)
     this.spacecraftMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
@@ -136,7 +175,8 @@ export class OrbitLines {
     view: DerivedSimulationView,
     ctx: SceneScaleContext,
     palette: SceneThemePalette,
-    camera: THREE.Camera
+    camera: THREE.Camera,
+    showLabels = true
   ): void {
     // Clear previous segment lines
     while (this.segmentGroup.children.length > 0) {
@@ -276,8 +316,9 @@ export class OrbitLines {
       this.pinnedGroup.add(line);
     }
 
-    // Target ghost + moving rendezvous target + closest approach
-    if (view.targetGhostSegment) {
+    // Static Target Ghost (for non-moving lesson target orbits)
+    const hasMovingTargets = view.rendezvousTargetsView.length > 0;
+    if (view.targetGhostSegment && !hasMovingTargets) {
       this.targetGhostLine.visible = true;
       this.targetGhostMat.color.setHex(palette.targetOrbit);
       this.targetGhostLine.geometry.dispose();
@@ -292,23 +333,91 @@ export class OrbitLines {
       this.targetGhostLine.visible = false;
     }
 
-    if (view.targetCurrentState) {
-      this.targetSpacecraft.visible = true;
-      this.targetSpacecraft.position.copy(physicsToScene(view.targetCurrentState.r, ctx));
-      (this.targetSpacecraft.material as THREE.MeshBasicMaterial).color.setHex(palette.targetOrbit);
-    } else {
-      this.targetSpacecraft.visible = false;
+    // Multi-Target Rendezvous Orbits, Live Moving Markers & CSS2D Labels
+    while (this.multiTargetsGroup.children.length > 0) {
+      const child = this.multiTargetsGroup.children.pop()!;
+      child.traverse((obj) => {
+        if (obj instanceof THREE.Line || obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+          (obj.material as THREE.Material).dispose();
+        } else if (obj instanceof CSS2DObject) {
+          obj.element.remove();
+        }
+      });
+    }
+    this.targetMarkers = [];
+
+    for (const entry of view.rendezvousTargetsView) {
+      const colorCss = entry.snapshot.color ?? '#a78bfa';
+      const colorHex = new THREE.Color(colorCss).getHex();
+
+      const tGeom = new THREE.BufferGeometry();
+      tGeom.setAttribute(
+        'position',
+        new THREE.BufferAttribute(segmentToPositions(entry.segment, ctx), 3)
+      );
+      const tMat = new THREE.LineDashedMaterial({
+        color: colorHex,
+        dashSize: entry.isActive ? 0.22 : 0.14,
+        gapSize: entry.isActive ? 0.08 : 0.12,
+        transparent: true,
+        opacity: entry.isActive ? 0.92 : 0.55,
+      });
+      const tLine = new THREE.Line(tGeom, tMat);
+      tLine.computeLineDistances();
+      tLine.frustumCulled = false;
+      this.multiTargetsGroup.add(tLine);
+
+      const marker = new THREE.Mesh(
+        new THREE.OctahedronGeometry(entry.isActive ? 0.082 : 0.068, 0),
+        new THREE.MeshBasicMaterial({ color: colorHex })
+      );
+      const mPos = localBodyPosToScene(
+        entry.currentState.r,
+        entry.currentState.bodyId,
+        entry.currentState.epochSec,
+        ctx
+      );
+      marker.position.copy(mPos);
+      if (showLabels) {
+        const badge = makeBadge(entry.snapshot.label, colorCss);
+        badge.position.set(0, 0.16, 0);
+        marker.add(badge);
+      }
+      this.multiTargetsGroup.add(marker);
+      this.targetMarkers.push(marker);
     }
 
-    if (view.closestApproach) {
+    // KSP-Style Closest Approach Intercept Markers (Chaser @ CA + Target @ CA + Bridge Line)
+    const ca = view.rendezvous?.closestApproach ?? view.closestApproach;
+    const caBodyId = view.rendezvous?.bodyId ?? view.activeBodyId;
+    if (ca) {
+      const p1 = localBodyPosToScene(ca.chaserPos, caBodyId, ca.epochSec, ctx);
+      const p2 = localBodyPosToScene(ca.targetPos, caBodyId, ca.epochSec, ctx);
+
       this.closestApproachLine.visible = true;
-      const p1 = physicsToScene(view.closestApproach.chaserPos, ctx);
-      const p2 = physicsToScene(view.closestApproach.targetPos, ctx);
       this.closestApproachLine.geometry.dispose();
       this.closestApproachLine.geometry = new THREE.BufferGeometry().setFromPoints([p1, p2]);
       this.closestApproachLine.computeLineDistances();
+
+      this.caChaserMarker.visible = true;
+      this.caChaserMarker.position.copy(p1);
+      this.caTargetMarker.visible = true;
+      this.caTargetMarker.position.copy(p2);
+
+      this.caBadge.visible = showLabels;
+      if (showLabels) {
+        const distKm = ca.distanceMeters / 1000;
+        const distStr =
+          distKm < 1 ? `${Math.round(ca.distanceMeters)} m` : `${distKm.toFixed(1)} km`;
+        this.caBadge.element.textContent = `CA ${distStr}`;
+        this.caBadge.position.copy(p1).lerp(p2, 0.5).add(new THREE.Vector3(0, 0.14, 0));
+      }
     } else {
       this.closestApproachLine.visible = false;
+      this.caChaserMarker.visible = false;
+      this.caTargetMarker.visible = false;
+      this.caBadge.visible = false;
     }
 
     // Spacecraft marker position + screen-constant sizing
@@ -334,9 +443,17 @@ export class OrbitLines {
     this.spacecraftGroup.scale.setScalar(markerScale);
     this.spacecraftHalo.lookAt(camera.position);
 
-    if (this.targetSpacecraft.visible) {
-      const tDist = camera.position.distanceTo(this.targetSpacecraft.position);
-      this.targetSpacecraft.scale.setScalar(Math.max(0.45, Math.min(20.0, tDist * 0.11)));
+    for (const marker of this.targetMarkers) {
+      const tDist = camera.position.distanceTo(marker.position);
+      marker.scale.setScalar(Math.max(0.45, Math.min(20.0, tDist * 0.11)));
+    }
+    if (this.caChaserMarker.visible) {
+      const d1 = camera.position.distanceTo(this.caChaserMarker.position);
+      this.caChaserMarker.scale.setScalar(Math.max(0.4, Math.min(18.0, d1 * 0.1)));
+    }
+    if (this.caTargetMarker.visible) {
+      const d2 = camera.position.distanceTo(this.caTargetMarker.position);
+      this.caTargetMarker.scale.setScalar(Math.max(0.4, Math.min(18.0, d2 * 0.1)));
     }
   }
 
@@ -352,10 +469,24 @@ export class OrbitLines {
     this.baselineGhostMat.dispose();
     this.targetGhostLine.geometry.dispose();
     this.targetGhostMat.dispose();
-    this.targetSpacecraft.geometry.dispose();
-    (this.targetSpacecraft.material as THREE.Material).dispose();
+    while (this.multiTargetsGroup.children.length > 0) {
+      const child = this.multiTargetsGroup.children.pop()!;
+      child.traverse((obj) => {
+        if (obj instanceof THREE.Line || obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+          (obj.material as THREE.Material).dispose();
+        } else if (obj instanceof CSS2DObject) {
+          obj.element.remove();
+        }
+      });
+    }
     this.closestApproachLine.geometry.dispose();
     (this.closestApproachLine.material as THREE.Material).dispose();
+    this.caChaserMarker.geometry.dispose();
+    (this.caChaserMarker.material as THREE.Material).dispose();
+    this.caTargetMarker.geometry.dispose();
+    (this.caTargetMarker.material as THREE.Material).dispose();
+    this.caBadge.element.remove();
     while (this.pinnedGroup.children.length > 0) {
       const child = this.pinnedGroup.children.pop() as THREE.Line;
       child.geometry.dispose();

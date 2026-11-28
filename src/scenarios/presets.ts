@@ -12,6 +12,11 @@ import {
   buildTargetedFlybyInitialState,
 } from '../physics/ephemeris/encounters';
 import {
+  buildApollo11LorMission,
+  buildArtemis3DualLanderMission,
+  buildIssRendezvousMission,
+} from '../physics/rendezvous/analysis';
+import {
   createArtemisNrhoState,
   createCr3bpL1LyapunovState,
   createCr3bpL2HaloState,
@@ -212,6 +217,111 @@ export const REAL_WORLD_PRESETS: readonly RealWorldPreset[] = [
         maneuverLedger: [],
         pinnedGhosts: [],
         editorNominalAngles: { raan: 20 * DEG_TO_RAD, argPeriapsis: 45 * DEG_TO_RAD },
+      };
+    },
+  },
+  {
+    id: 'preset-artemis-3',
+    name: 'Artemis III — Dual-Lander LEO Rendezvous',
+    category: 'LEO',
+    tagline: '33° LEO · Orion (555 km) → Blue Moon Mk2 (440 km) & Starship HLS (381 km)',
+    educationNote:
+      'NASA’s restructured Artemis III crewed LEO systems test! Three vehicles orbit in a shared 33° plane: Orion (555 km), Blue Origin Blue Moon Mk2 (440 km), and SpaceX Starship V3 HLS (381 km). Phase 1 Hohmann burns to Blue Moon are pre-loaded — switch Active Target to Starship HLS in the right panel to chain Phase 2 down to 381 km!',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 100,
+    createDocument() {
+      const m = buildArtemis3DualLanderMission();
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-artemis-3',
+          title: 'Artemis III — Orion, Blue Moon & Starship LEO Rendezvous',
+          instructions:
+            'NASA Artemis III Dual-Lander LEO Campaign (i = 33°)! Phase 1 burns transfer Orion (555 km) down to dock with Blue Origin Blue Moon Mk2 (440 km). In the Rendezvous card on the right, switch Active Target to "Starship V3 HLS (381 km)" and add Phase 2 Retrograde burns to drop down and dock nose-to-nose with SpaceX Starship!',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: m.orionInitial,
+        maneuverLedger: [
+          {
+            id: 'a3-phase1-deboost',
+            burnEpochSec: m.phase1Burn1EpochSec,
+            dvVnb: m.phase1Burn1DvVnb,
+            label: 'P1 De-Boost',
+          },
+          {
+            id: 'a3-phase1-brake',
+            burnEpochSec: m.phase1Burn2EpochSec,
+            dvVnb: m.phase1Burn2DvVnb,
+            label: 'P1 Brake (440 km)',
+          },
+        ],
+        pinnedGhosts: [],
+        rendezvousTargets: [
+          {
+            id: 'artemis3-blue-moon',
+            label: 'Blue Moon Mk2 (440 km)',
+            state: m.blueMoonInitial,
+            physicsModelId: 'keplerian',
+            color: '#38bdf8',
+            renderMovingTarget: true,
+          },
+          {
+            id: 'artemis3-starship',
+            label: 'Starship V3 HLS (381 km)',
+            state: m.starshipInitial,
+            physicsModelId: 'keplerian',
+            color: '#c084fc',
+            renderMovingTarget: true,
+          },
+        ],
+        editorNominalAngles: { raan: 25 * DEG_TO_RAD, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-iss-rendezvous',
+    name: 'Crew Dragon → ISS Phasing & Rendezvous',
+    category: 'LEO',
+    tagline: '395 km Chaser → 420 km ISS · 51.6° · +18° Phase Catch-Up',
+    educationNote:
+      'Classic ISS rendezvous! Crew Dragon starts 25 km lower and 18° behind the ISS. Because lower orbits have shorter periods, Dragon naturally catches up — use Lookahead (1×–5× orbits) and drop a Prograde transfer + Match Velocity burn to dock!',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 100,
+    createDocument() {
+      const m = buildIssRendezvousMission();
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-iss-rendezvous',
+          title: 'Crew Dragon → ISS LEO Phasing & Rendezvous',
+          instructions:
+            'Crew Dragon (395 km) is chasing the ISS (420 km, +18° ahead)! Increase Lookahead Orbits in the Rendezvous card to watch Dragon catch up, then add a Hohmann transfer + Match Velocity burn to rendezvous!',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: m.dragonInitial,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        rendezvousTargets: [
+          {
+            id: 'iss-station-target',
+            label: 'ISS (420 km)',
+            state: m.issInitial,
+            physicsModelId: 'keplerian',
+            color: '#a78bfa',
+            renderMovingTarget: true,
+          },
+        ],
+        editorNominalAngles: { raan: 40 * DEG_TO_RAD, argPeriapsis: 0 },
       };
     },
   },
@@ -596,6 +706,49 @@ export const REAL_WORLD_PRESETS: readonly RealWorldPreset[] = [
           },
         ],
         pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-apollo-11-lor',
+    name: 'Apollo 11 — Lunar Orbit Rendezvous (LOR)',
+    category: 'Multi-Body',
+    tagline: 'Moon SOI · Eagle LM (15 × 111 km) → Columbia CSM (111 km LLO)',
+    educationNote:
+      'July 1969 in Lunar Orbit! Lunar Module Eagle rises from 15 km perilune along a precision ascent ellipse to intercept Command Module Columbia right at 111 km apolune (~57 min later). Click "Match Velocity @ CA" (~+23.4 m/s Prograde) to dock in lunar orbit!',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 100,
+    recommendedFocusBody: 'moon',
+    createDocument() {
+      const m = buildApollo11LorMission();
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-apollo-11-lor',
+          title: 'Apollo 11 — Lunar Orbit Rendezvous (Moon SOI)',
+          instructions:
+            'Lunar Module Eagle (15 × 111 km) is climbing toward Command Module Columbia in 111 km Low Lunar Orbit! Watch the KSP-style Closest Approach chevrons meet at apolune (~57 min), then click "Match Velocity @ CA" (or fire +23.4 m/s Prograde at Apolune) to dock!',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: m.eagleInitial,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        rendezvousTargets: [
+          {
+            id: 'apollo11-csm-columbia',
+            label: 'CSM Columbia (111 km)',
+            state: m.columbiaInitial,
+            physicsModelId: 'keplerian',
+            color: '#38bdf8',
+            renderMovingTarget: true,
+          },
+        ],
         editorNominalAngles: { raan: 0, argPeriapsis: 0 },
       };
     },
