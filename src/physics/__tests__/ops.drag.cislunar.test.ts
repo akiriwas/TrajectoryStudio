@@ -9,7 +9,11 @@ import {
   createArtemisNrhoState,
   sampleCr3bpNBodyTrajectory,
 } from '../propagators/cr3bpNbody';
-import { buildApolloTeiReturnMission } from '../ephemeris/encounters';
+import {
+  buildApolloTeiReturnMission,
+  buildArtemis1DroMission,
+  buildArtemis2FreeReturnMission,
+} from '../ephemeris/encounters';
 import { evaluatePatchedConicsChain } from '../propagators/patchedConics';
 import { CELESTIAL_BODIES } from '../constants/bodies';
 import { stateVectorToElements } from '../kepler/coe';
@@ -109,5 +113,37 @@ describe('Sprint 2 V&V: Atmospheric Drag LEO Decay, Artemis 9:2 Southern NRHO & 
     const retPerigeeAltKm =
       (earthReturnSeg!.elements.periapsisRadius - EARTH.radius) / 1000;
     expect(retPerigeeAltKm).toBeLessThan(4_000);
+  });
+
+  it('validates Artemis I (130 km OPF + 54,000 km DRO capture) and Artemis II (7,500 km crewed free-return)', () => {
+    // 1. Artemis I: 130 km OPF-1 + 54,000 km DRI captures into circular retrograde lunar orbit inside Moon SOI
+    const a1 = buildArtemis1DroMission();
+    const chainA1 = evaluatePatchedConicsChain(
+      a1.initialState,
+      [
+        { id: 'opf', burnEpochSec: a1.opfEpochSec, dvVnb: [a1.opfRetrogradeDvMps, 0, 0], label: 'OPF-1' },
+        { id: 'dri', burnEpochSec: a1.driEpochSec, dvVnb: [a1.driProgradeDvMps, 0, 0], label: 'DRI' },
+      ],
+      'earth_moon'
+    );
+    const droSeg = chainA1.segments[chainA1.segments.length - 1]!;
+    expect(droSeg.bodyId).toBe('moon');
+    expect(droSeg.elements.eccentricity).toBeLessThan(0.03);
+    const droPeAltKm = (droSeg.elements.periapsisRadius - CELESTIAL_BODIES.moon.radius) / 1000;
+    expect(droPeAltKm).toBeGreaterThan(52_000);
+    expect(droPeAltKm).toBeLessThan(56_000);
+    expect(droSeg.elements.apoapsisRadius!).toBeLessThan(CELESTIAL_BODIES.moon.soiRadius);
+
+    // 2. Artemis II: unpowered 7,500 km far-side lunar flyby returning directly to Earth re-entry!
+    const a2 = buildArtemis2FreeReturnMission();
+    const chainA2 = evaluatePatchedConicsChain(a2.initialState, [], 'earth_moon');
+    const moonFlyby = chainA2.flybys.find((f) => f.bodyId === 'moon');
+    expect(moonFlyby).toBeDefined();
+    expect(Math.abs(moonFlyby!.periapsisAltKm - 7500)).toBeLessThan(15);
+    expect(moonFlyby!.turningAngleDeg).toBeGreaterThan(45);
+    const returnSeg = chainA2.segments[chainA2.segments.length - 1]!;
+    expect(returnSeg.bodyId).toBe('earth');
+    const returnPeAltKm = (returnSeg.elements.periapsisRadius - EARTH.radius) / 1000;
+    expect(returnPeAltKm).toBeLessThan(200);
   });
 });

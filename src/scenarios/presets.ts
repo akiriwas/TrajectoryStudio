@@ -7,6 +7,8 @@ import { propagateSgp4State } from '../physics/propagators/sgp4Adapter';
 import {
   buildApollo8FreeReturnMission,
   buildApolloTeiReturnMission,
+  buildArtemis1DroMission,
+  buildArtemis2FreeReturnMission,
   buildTargetedFlybyInitialState,
 } from '../physics/ephemeris/encounters';
 import {
@@ -476,6 +478,83 @@ export const REAL_WORLD_PRESETS: readonly RealWorldPreset[] = [
         primaryBodyId: 'earth',
         physicsModelId: 'nbody_rk45',
         initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-artemis-1',
+    name: 'Artemis I — Lunar Powered Flyby & DRO',
+    category: 'Multi-Body',
+    tagline: 'Nov 2022 · 130 km Outbound Powered Flyby (OPF) → 54,000 km Distant Retrograde Orbit',
+    educationNote:
+      'NASA’s uncrewed Orion flight test! Skims 130 km over the Moon for its Outbound Powered Flyby (OPF-1) burn, climbs to 54,000 km apolune (~440,000 km from Earth), and fires DRO Insertion (DRI) to enter a high-altitude circular Distant Retrograde Orbit inside the Moon’s SOI!',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 20_000,
+    createDocument() {
+      const mission = buildArtemis1DroMission();
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-artemis-1',
+          title: 'Artemis I — 130 km Powered Flyby & DRO (Patched Conics)',
+          instructions:
+            'Full NASA Artemis I 2-burn trajectory! Both OPF-1 (130 km perilune) and DRI (54,000 km Distant Retrograde Insertion) are pre-planned in the Maneuvers tab. Press Space to fly the full Earth → Moon DRO mission, or click Focus → Moon to inspect the giant retrograde loop!',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: mission.initialState.epochSec,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: mission.initialState,
+        maneuverLedger: [
+          {
+            id: 'artemis1-opf1',
+            burnEpochSec: mission.opfEpochSec,
+            dvVnb: [mission.opfRetrogradeDvMps, 0, 0],
+            label: 'OPF-1 @ 130 km Perilune',
+          },
+          {
+            id: 'artemis1-dri',
+            burnEpochSec: mission.driEpochSec,
+            dvVnb: [mission.driProgradeDvMps, 0, 0],
+            label: 'DRI @ 54,000 km DRO',
+          },
+        ],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-artemis-2',
+    name: 'Artemis II — Crewed Lunar Free-Return Flyby',
+    category: 'Multi-Body',
+    tagline: 'Crewed Orion · 7,500 km Far-Side Flyby → Unpowered Free-Return to Earth',
+    educationNote:
+      'NASA’s first crewed lunar mission since Apollo! Loops 7,500 km beyond the lunar far side (~393,600 km from Earth) on a pure passive free-return trajectory—using only the Moon’s gravity to sling the crew safely back into Earth’s atmospheric re-entry corridor with zero lunar burns required!',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 20_000,
+    createDocument() {
+      const mission = buildArtemis2FreeReturnMission();
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-artemis-2',
+          title: 'Artemis II — Crewed Lunar Free-Return Flyby (Patched Conics)',
+          instructions:
+            'Authentic Artemis II crewed free-return trajectory! Notice how Orion swings 7,500 km past the lunar far side and returns straight to Earth with zero lunar burns. Try enabling NASA DSN Auto in Track ▾ to watch the far-side LUNAR BLACKOUT during flyby!',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: mission.initialState.epochSec,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: mission.initialState,
         maneuverLedger: [],
         pinnedGhosts: [],
         editorNominalAngles: { raan: 0, argPeriapsis: 0 },

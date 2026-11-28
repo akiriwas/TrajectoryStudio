@@ -73,7 +73,7 @@ See **[USER_GUIDE.md](./USER_GUIDE.md)** for step-by-step usage instructions, ke
 
 ### 6. Advanced Mode: Real-World Presets, SGP4 TLEs, $J_2$, Patched Conics & CR3BP
 Toggle **`Basic / Advanced`** in the top bar to unlock **`Presets / TLE`**, multi-body systems, and advanced propagators:
-- **19 Curated Real-World & Mission Presets:** ISS (SGP4), Sun-Synchronous ($J_2$), **VLEO Atmospheric Drag Decay (225 km)**, Hubble, GPS (MEO), GEO, Molniya ($63.43^\circ$), GTO, Translunar Injection, **Apollo 8 — Lunar Free-Return & LOI-1 Capture**, **Apollo Trans-Earth Injection (TEI) Return**, **Lunar South Pole Frozen Relay (Artemis ELFO)**, **NASA Artemis / Lunar Gateway 9:2 Southern NRHO**, Lunar Flyby & Gravity Assist, Earth $\to$ Mars Encounter, Jupiter Gravity-Assist Slingshot, and Earth–Moon $L_2$ 3D Northern Halo / $L_4$ Trojan Tadpole / $L_1$ Gateway Lyapunov orbits.
+- **21 Curated Real-World & Mission Presets:** ISS (SGP4), Sun-Synchronous ($J_2$), **VLEO Atmospheric Drag Decay (225 km)**, Hubble, GPS (MEO), GEO, Molniya ($63.43^\circ$), GTO, Translunar Injection, **Artemis I — Lunar Powered Flyby & DRO (`130 km` OPF → `54,000 km` DRO)**, **Artemis II — Crewed Lunar Free-Return Flyby (`7,500 km`)**, **Apollo 8 — Lunar Free-Return & LOI-1 Capture**, **Apollo Trans-Earth Injection (TEI) Return**, **Lunar South Pole Frozen Relay (Artemis ELFO)**, **NASA Artemis / Lunar Gateway 9:2 Southern NRHO**, Lunar Flyby & Gravity Assist, Earth $\to$ Mars Encounter, Jupiter Gravity-Assist Slingshot, and Earth–Moon $L_2$ 3D Northern Halo / $L_4$ Trojan Tadpole / $L_1$ Gateway Lyapunov orbits.
 - **NORAD TLE / Vallado SGP4 Importer:** Strict modulo-10 checksum validation, UTC clock display, stale-epoch warnings (`> 14 days`), and one-click **Convert Snapshot to Sandbox Orbit**.
 - **$J_2$ Oblateness & Drag Numerical Engine (Web Worker RK45):** Adaptive Dormand-Prince RK45 running off-thread to visualize real-time nodal precession ($\dot{\Omega}$), apsidal drift ($\dot{\omega}$), and atmospheric spiral-in decay.
 - **Hierarchical Patched Conics (Earth–Moon & Solar System Ecliptic J2000):** Bisection SOI root-finding (`< 1e-4 s`), hysteresis deadband, rendered Moon `AN`/`DN` nodes, translucent SOI spheres, planetary axial obliquity with exact Ecliptic $\leftrightarrow$ Equatorial SOI transforms, flyby turning angle $\delta$ & gravity-assist $\Delta v$ analytics, and zero-jitter **floating-origin Focus Body switching** (`Earth | Moon` or `Sun | Venus | Earth | Mars | Jupiter`).
@@ -87,7 +87,7 @@ Toggle **`Basic / Advanced`** in the top bar to unlock **`Presets / TLE`**, mult
 
 ## Physics Verification & Benchmarks
 
-All astrodynamics math runs in pure `Float64` SI units inside `src/physics/` (zero React, Three.js, or DOM imports) and is verified automatically on every build (`54/54` Vitest tests):
+All astrodynamics math runs in pure `Float64` SI units inside `src/physics/` (zero React, Three.js, or DOM imports) and is verified automatically on every build (`55/55` Vitest tests):
 
 | Verification Benchmark | Reference / Method | Verified Tolerance |
 | :--- | :--- | :--- |
@@ -108,7 +108,7 @@ All astrodynamics math runs in pure `Float64` SI units inside `src/physics/` (ze
 
 - **Strict 4-Layer Separation:**
   - `src/physics/` — Pure TypeScript `Float64` astrodynamics core (zero UI/Three.js/DOM).
-  - `src/state/` & `src/scenarios/` — Canonical Zustand `SimulationDocument`, lock-enforcing command dispatcher, Undo/Redo, derived selectors, Zod v1 schema, URL codec, 19 presets & 13-lesson curriculum.
+  - `src/state/` & `src/scenarios/` — Canonical Zustand `SimulationDocument`, lock-enforcing command dispatcher, Undo/Redo, derived selectors, Zod v1 schema, URL codec, 21 presets & 13-lesson curriculum.
   - `src/workers/` — ES Module Web Worker for off-thread `j2_rk45`, `nbody_rk45`, and `nbody_yoshida` with zero-copy `Float64Array` buffer transfer and stale-job cancellation.
   - `src/renderer/` & `src/ui/` — Imperative Three.js WebGL2 viewport (`OrbitControls`, `CSS2DRenderer`, floating-origin scaling), offline `d3-geo` Canvas 2D ground track, and React 18 + Tailwind CSS v4 workbench.
 - **Stack:** Vite 6 · TypeScript 5 (`strict`) · React 18 · Tailwind CSS v4 · Three.js · Zustand · KaTeX · `d3-geo` + `world-atlas` · `satellite.js` · Zod · `lz-string` · Vitest · Playwright.
@@ -141,7 +141,7 @@ npm run preview -- --host
 # Strict TypeScript check
 npm run typecheck
 
-# 54 Headless Physics V&V Benchmarks, State Machine & 13-Lesson Tests (Vitest)
+# 55 Headless Physics V&V Benchmarks, State Machine & 13-Lesson Tests (Vitest)
 npm test
 
 # Production static bundle build

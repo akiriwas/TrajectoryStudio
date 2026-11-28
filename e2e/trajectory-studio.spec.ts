@@ -374,7 +374,19 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
     await page.waitForTimeout(900);
     await page.screenshot({ path: 'docs/screenshots/artemis-gateway-nrho.png' });
 
-    // 3. Launch Advanced Lesson 13 (Apollo Trans-Earth Injection Return) & solve with +920 m/s Prograde!
+    // 3. Load Artemis I (130 km OPF + 54,000 km DRO) & Artemis II (7,500 km Crewed Free-Return)
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-artemis-1').click();
+    await expect(page.getByTestId('patched-conics-card')).toBeVisible();
+    await page.getByTestId('focus-body-moon').click();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: 'docs/screenshots/artemis-1-dro.png' });
+
+    await page.getByTestId('btn-presets').click();
+    await page.getByTestId('load-preset-artemis-2').click();
+    await expect(page.getByTestId('patched-conics-card')).toContainText('Moon Hyperbolic Flyby');
+
+    // 4. Launch Advanced Lesson 13 (Apollo Trans-Earth Injection Return) & solve with +920 m/s Prograde!
     await page.getByTestId('btn-lessons').click();
     await page.getByTestId('launch-lesson-13-apollo-tei-home').click();
     await expect(page.getByTestId('active-lesson-card')).toContainText('Apollo Trans-Earth Injection');

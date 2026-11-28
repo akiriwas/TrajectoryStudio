@@ -268,6 +268,163 @@ export function buildApolloTeiReturnMission(): ApolloTeiMissionData {
   };
 }
 
+export interface Artemis1MissionData {
+  readonly initialState: StateVector; // Earth-centered outbound TLI
+  readonly opfEpochSec: number; // Outbound Powered Flyby @ 130 km perilune
+  readonly opfRetrogradeDvMps: number; // Negative (retrograde) burn into 130 x 54,000 km transfer
+  readonly driEpochSec: number; // Distant Retrograde Insertion @ 54,000 km apolune
+  readonly driProgradeDvMps: number; // Positive (prograde) burn circularizing into 54,000 km DRO
+  readonly periluneAltKm: number;
+  readonly droAltKm: number;
+}
+
+/**
+ * Constructs an authentic NASA Artemis I (Nov–Dec 2022) mission in Earth–Moon Patched Conics:
+ * Earth TLI -> 130 km Outbound Powered Flyby (OPF-1) -> 54,000 km Distant Retrograde Orbit (DRO)
+ * insertion burn (DRI) reaching ~440,000 km from Earth while staying cleanly inside the Moon's SOI.
+ */
+export function buildArtemis1DroMission(): Artemis1MissionData {
+  const earth = getBody('earth');
+  const moon = getBody('moon');
+  const tPe = 3.2 * 86_400;
+  const rpMoon = moon.radius + 130_000; // Authentic Artemis I 130 km Outbound Powered Flyby!
+  const raDro = moon.radius + 54_000_000; // 54,000 km altitude DRO (~55,737 km radius < 66,180 km SOI)
+
+  const mPe = getBodyStateRelativeToParent('moon', tPe, 'earth_moon');
+  const rHat = normalize(mPe.r);
+  const tHat = normalize(mPe.v);
+  const hHat = normalize(cross(mPe.r, mPe.v));
+
+  const peDir = normalize(add(scale(rHat, 0.996), scale(tHat, 0.089)));
+  const vPeDir = normalize(cross(scale(hHat, -1), peDir)); // Retrograde loop around Moon
+
+  const evalForVinf = (vInf: number) => {
+    const vPe = Math.sqrt(vInf * vInf + (2 * moon.mu) / rpMoon);
+    const peState: StateVector = {
+      epochSec: tPe,
+      bodyId: 'moon',
+      r: scale(peDir, rpMoon),
+      v: scale(vPeDir, vPe),
+    };
+    const aAbs = moon.mu / (vInf * vInf);
+    const e = 1 + rpMoon / aAbs;
+    const H = Math.acosh(Math.max(1.0001, (1 + moon.soiRadius / aAbs) / e));
+    const dtSoi = (e * Math.sinh(H) - H) / Math.sqrt(moon.mu / (aAbs * aAbs * aAbs));
+
+    const tIn = tPe - dtSoi * 1.00001;
+    const stInM = propagateUniversal(peState, tIn - tPe, moon.mu);
+    const mIn = getBodyStateRelativeToParent('moon', tIn, 'earth_moon');
+    const stInE: StateVector = {
+      epochSec: tIn,
+      bodyId: 'earth',
+      r: add(mIn.r, stInM.r),
+      v: add(mIn.v, stInM.v),
+    };
+    const rMag = Math.hypot(stInE.r[0], stInE.r[1], stInE.r[2]);
+    const vMag = Math.hypot(stInE.v[0], stInE.v[1], stInE.v[2]);
+    const hVec = cross(stInE.r, stInE.v);
+    const hMag = Math.hypot(hVec[0], hVec[1], hVec[2]);
+    const eps = 0.5 * vMag * vMag - earth.mu / rMag;
+    const eEarth = Math.sqrt(Math.max(0, 1 + (2 * eps * hMag * hMag) / (earth.mu * earth.mu)));
+    const rpEarth = (hMag * hMag) / (earth.mu * (1 + eEarth));
+    return { rpEarth, stInE, vPe };
+  };
+
+  const targetRpEarth = earth.radius + 300_000;
+  let lo = 1040;
+  let hi = 1170;
+  for (let i = 0; i < 28; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (evalForVinf(mid).rpEarth > targetRpEarth) lo = mid;
+    else hi = mid;
+  }
+
+  const finalRes = evalForVinf(0.5 * (lo + hi));
+  const initialState = propagateUniversal(finalRes.stInE, -2.25 * 86_400, earth.mu);
+
+  // OPF-1 burn at 130 km perilune: capture into (130 km x 54,000 km) retrograde lunar transfer ellipse
+  const aTransfer = 0.5 * (rpMoon + raDro);
+  const vTransferPe = Math.sqrt(moon.mu * (2 / rpMoon - 1 / aTransfer));
+  const opfRetrogradeDvMps = vTransferPe - finalRes.vPe;
+
+  // DRI burn at 54,000 km apolune (half transfer period later): circularize into Distant Retrograde Orbit!
+  const halfTransferPeriodSec = Math.PI * Math.sqrt((aTransfer * aTransfer * aTransfer) / moon.mu);
+  const vTransferAp = Math.sqrt(moon.mu * (2 / raDro - 1 / aTransfer));
+  const vCircDro = Math.sqrt(moon.mu / raDro);
+  const driProgradeDvMps = vCircDro - vTransferAp;
+
+  return {
+    initialState,
+    opfEpochSec: tPe,
+    opfRetrogradeDvMps,
+    driEpochSec: tPe + halfTransferPeriodSec,
+    driProgradeDvMps,
+    periluneAltKm: 130,
+    droAltKm: 54_000,
+  };
+}
+
+export interface Artemis2MissionData {
+  readonly initialState: StateVector; // Earth-centered outbound TLI
+  readonly periluneEpochSec: number; // Far-side lunar flyby at 7,500 km altitude
+  readonly periluneAltKm: number;
+}
+
+/**
+ * Constructs an authentic NASA Artemis II crewed Lunar Free-Return Flyby in Earth–Moon Patched Conics:
+ * departs Earth LEO (~400 km perigee), loops behind the far side of the Moon at 7,500 km altitude
+ * (~393,600 km from Earth), and slingshots cleanly back into Earth's atmospheric re-entry corridor
+ * with zero lunar propulsion burns required!
+ */
+export function buildArtemis2FreeReturnMission(): Artemis2MissionData {
+  const earth = getBody('earth');
+  const moon = getBody('moon');
+  const tPe = 4.0 * 86_400;
+  const rpMoon = moon.radius + 7_500_000; // Authentic Artemis II ~7,500 km far-side lunar flyby!
+
+  const mPe = getBodyStateRelativeToParent('moon', tPe, 'earth_moon');
+  const rHat = normalize(mPe.r);
+  const tHat = normalize(mPe.v);
+  const hHat = normalize(cross(mPe.r, mPe.v));
+
+  // Slight +0.5 deg leading far-side perilune biases Earth departure ~380 km LEO & Earth return ~splashdown!
+  const alpha = 0.5 * (Math.PI / 180);
+  const peDir = normalize(add(scale(rHat, Math.cos(alpha)), scale(tHat, Math.sin(alpha))));
+  const vPeDir = normalize(cross(scale(hHat, -1), peDir));
+
+  const vInf = 815;
+  const vPe = Math.sqrt(vInf * vInf + (2 * moon.mu) / rpMoon);
+  const peState: StateVector = {
+    epochSec: tPe,
+    bodyId: 'moon',
+    r: scale(peDir, rpMoon),
+    v: scale(vPeDir, vPe),
+  };
+
+  const aAbs = moon.mu / (vInf * vInf);
+  const e = 1 + rpMoon / aAbs;
+  const H = Math.acosh(Math.max(1.0001, (1 + moon.soiRadius / aAbs) / e));
+  const dtSoi = (e * Math.sinh(H) - H) / Math.sqrt(moon.mu / (aAbs * aAbs * aAbs));
+
+  const tIn = tPe - dtSoi * 1.00001;
+  const stInM = propagateUniversal(peState, tIn - tPe, moon.mu);
+  const mIn = getBodyStateRelativeToParent('moon', tIn, 'earth_moon');
+  const stInE: StateVector = {
+    epochSec: tIn,
+    bodyId: 'earth',
+    r: add(mIn.r, stInM.r),
+    v: add(mIn.v, stInM.v),
+  };
+
+  // Start ~2.8 days before Moon SOI entry (shortly after Translunar Injection from Earth orbit!)
+  const initialState = propagateUniversal(stInE, -2.8 * 86_400, earth.mu);
+  return {
+    initialState,
+    periluneEpochSec: tPe,
+    periluneAltKm: 7_500,
+  };
+}
+
 /**
  * Helper to verify that two states in different frames match in parent inertial space.
  */
