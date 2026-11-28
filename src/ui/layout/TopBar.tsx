@@ -13,6 +13,7 @@ import {
   Share2,
   Satellite,
   Sparkles,
+  Info,
 } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 
@@ -34,7 +35,7 @@ export const TopBar: React.FC = () => {
   const setActiveDrawer = useTrajectoryStore((s) => s.setActiveDrawer);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
 
-  const toggleDrawer = (drawer: 'lessons' | 'educator' | 'presets' | 'share') => {
+  const toggleDrawer = (drawer: 'lessons' | 'educator' | 'presets' | 'share' | 'about') => {
     setActiveDrawer(activeDrawer === drawer ? 'none' : drawer);
   };
 
@@ -58,10 +59,15 @@ export const TopBar: React.FC = () => {
     >
       {/* Left: Brand & Scenario Title */}
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex shrink-0 items-center gap-2 font-semibold tracking-tight">
+        <button
+          type="button"
+          onClick={() => toggleDrawer('about')}
+          title="About TrajectoryStudio"
+          className="flex shrink-0 items-center gap-2 rounded-md px-1 py-0.5 font-semibold tracking-tight transition-opacity hover:opacity-85"
+        >
           <Orbit className="h-5 w-5" style={{ color: 'var(--accent-primary)' }} />
           <span className="text-sm font-bold">TrajectoryStudio</span>
-        </div>
+        </button>
         <span
           className="hidden h-4 w-px shrink-0 sm:inline-block"
           style={{ background: 'var(--border-strong)' }}
@@ -302,6 +308,26 @@ export const TopBar: React.FC = () => {
         >
           {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
           <span className="hidden md:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleDrawer('about')}
+          aria-pressed={activeDrawer === 'about'}
+          aria-label="About TrajectoryStudio"
+          data-testid="btn-about"
+          title="About TrajectoryStudio & Author Credits"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md border text-xs transition-colors"
+          style={{
+            borderColor: activeDrawer === 'about' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+            background:
+              activeDrawer === 'about'
+                ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
+                : 'var(--surface-elevated)',
+            color: activeDrawer === 'about' ? 'var(--accent-primary)' : 'var(--text-primary)',
+          }}
+        >
+          <Info className="h-4 w-4" />
         </button>
       </div>
     </header>
