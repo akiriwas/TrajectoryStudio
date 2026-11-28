@@ -8,7 +8,10 @@ import { CELESTIAL_BODIES, DEG_TO_RAD, RAD_TO_DEG } from '../../physics/constant
 import { elementsToStateVector } from '../../physics/kepler/coe';
 import { propagateUniversal } from '../../physics/kepler/universal';
 import { applyImpulsiveBurn } from '../../physics/frames/vnb';
-import { buildTargetedFlybyInitialState } from '../../physics/ephemeris/encounters';
+import {
+  buildApolloTeiReturnMission,
+  buildTargetedFlybyInitialState,
+} from '../../physics/ephemeris/encounters';
 
 export interface LessonCriterion {
   readonly id: string;
@@ -1054,6 +1057,189 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
           targetText: '2.95 – 3.05',
           currentText: cj.toFixed(4),
           passed: cj >= 2.95 && cj <= 3.05 && !view.hasFutureImpact,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 12 (Advanced): Station-Keeping Against Atmospheric Drag (LEO)
+  {
+    id: 'lesson-12-leo-drag-reboost',
+    number: 12,
+    title: 'Station-Keeping Against Atmospheric Drag (LEO)',
+    difficulty: 'Advanced',
+    summary: 'Rescue a 225 km Very Low Earth Orbit satellite from imminent atmospheric re-entry by reboosting into a stable LEO altitude!',
+    steps: [
+      'Your spacecraft starts at 225 km altitude under numerical J₂ + US Standard Atmosphere 1976 drag—notice the red RE-ENTRY PREDICTED warning and >20 km/day orbital decay!',
+      'Drag Semi-Major Axis (a) upward to raise your satellite out of the dense lower thermosphere (try ≥ 400 km altitude, like the ISS at 420 km).',
+      'Watch atmospheric density ρ(h) plummet exponentially until Periapsis Alt ≥ 400 km, decay drops below 1.0 km/day, and the re-entry alert clears!',
+    ],
+    hints: [
+      'Atmospheric density decays exponentially with altitude (ρ ∝ e^(−h/H)). Doubling altitude from 225 km to 450 km cuts drag by nearly 100×!',
+      'Set Semi-Major Axis (a) to ≥ 6,800 km (≥ 422 km altitude) to stabilize your orbit.',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 2_000,
+    },
+    createDocument() {
+      const initialState = elementsToStateVector(
+        {
+          semiMajorAxis: EARTH.radius + 225_000,
+          eccentricity: 0.002,
+          inclination: 51.6 * DEG_TO_RAD,
+          raan: 25 * DEG_TO_RAD,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-12-leo-drag-reboost',
+          title: 'Lesson 12: Station-Keeping Against Atmospheric Drag',
+          instructions:
+            'Reboost Semi-Major Axis (a) above 400 km altitude under J₂ + Atmospheric Drag until orbital decay drops below 1.0 km/day and re-entry is averted!',
+          mode: 'advanced',
+          locks: ['coe.e', 'coe.i', 'coe.raan', 'coe.argp', 'maneuvers.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-12-leo-drag-reboost',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'j2_rk45',
+        dragConfig: { enabled: true, cdAreaOverMass: 0.06 },
+        initialState,
+        maneuverLedger: [],
+        pinnedGhosts: [
+          {
+            id: 'l12-vleo-ref',
+            label: 'Initial 225 km Decaying Orbit',
+            state: initialState,
+            physicsModelId: 'keplerian',
+          },
+        ],
+        editorNominalAngles: { raan: 25 * DEG_TO_RAD, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view, _doc, body) {
+      const peAltKm = (view.elements.periapsisRadius - body.radius) / 1000;
+      const decayKmDay = view.dragDiagnostics?.approxDecayKmPerDay ?? Number.POSITIVE_INFINITY;
+      const reenter = view.dragDiagnostics?.willReenterInSegment ?? true;
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'alt',
+          label: 'Safe Operational Altitude',
+          targetText: 'Pe Alt ≥ 400 km',
+          currentText: `${Math.round(peAltKm)} km`,
+          passed: peAltKm >= 400,
+        },
+        {
+          id: 'decay',
+          label: 'Low Drag Decay Rate',
+          targetText: '< 1.0 km/day',
+          currentText: Number.isFinite(decayKmDay) ? `${decayKmDay.toFixed(2)} km/day` : '—',
+          passed: decayKmDay < 1.0,
+        },
+        {
+          id: 'stable',
+          label: 'Re-Entry Averted',
+          targetText: 'Stable Orbit',
+          currentText: reenter ? 'RE-ENTRY PREDICTED' : 'STABLE',
+          passed: !reenter && !view.hasFutureImpact,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 13 (Advanced): Apollo Trans-Earth Injection (TEI) Return
+  {
+    id: 'lesson-13-apollo-tei-home',
+    number: 13,
+    title: 'Apollo Trans-Earth Injection: Fly Home from the Moon!',
+    difficulty: 'Advanced',
+    summary: 'Fire your Service Propulsion System behind the Moon in 111 km Low Lunar Orbit to escape lunar gravity and return safely to Earth!',
+    steps: [
+      'You are trapped in a circular 111 km Low Lunar Orbit inside the Moon’s Sphere of Influence, with a pre-placed "TEI Burn @ Far Side" node ready.',
+      'Open the Maneuvers tab and dial Prograde Δv upward (~+850 to +1,000 m/s) to break free of the Moon’s gravity along the Moon’s trailing direction!',
+      'Escape the Moon’s SOI into an Earth-return segment whose Earth Perigee drops below 4,000 km altitude while keeping total Δv ≤ 1,300 m/s.',
+    ],
+    hints: [
+      'To fall back toward Earth, you must exit the Moon’s SOI moving OPPOSITE the Moon’s orbital velocity around Earth—which happens naturally when you burn Prograde on the lunar far side!',
+      'Try setting Prograde ≈ +920 m/s on the TEI Burn node, then click Focus → Earth in the top-left bar to admire your Earth-return corridor!',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 2_000,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      const mission = buildApolloTeiReturnMission();
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-13-apollo-tei-home',
+          title: 'Lesson 13: Apollo Trans-Earth Injection (TEI)',
+          instructions:
+            'Fire the pre-placed "TEI Burn @ Far Side" node Prograde (~+920 m/s, ≤ 1,300 m/s) to escape the Moon’s SOI and drop Earth return perigee below 4,000 km!',
+          mode: 'advanced',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-13-apollo-tei-home',
+        },
+        scenarioEpochSec: mission.initialState.epochSec,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: mission.initialState,
+        maneuverLedger: [
+          {
+            id: 'l13-tei-node',
+            burnEpochSec: mission.teiEpochSec,
+            dvVnb: [0, 0, 0],
+            label: 'TEI Burn @ Far Side',
+          },
+        ],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view) {
+      const earthReturnSeg = view.segments.find((s) => s.bodyId === 'earth') ?? null;
+      const earthPeAltKm = earthReturnSeg
+        ? (earthReturnSeg.elements.periapsisRadius - EARTH.radius) / 1000
+        : Number.POSITIVE_INFINITY;
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'escape',
+          label: 'Escape Moon SOI → Earth',
+          targetText: 'Earth Return Segment',
+          currentText: earthReturnSeg ? 'Moon SOI Escaped!' : 'Trapped in LLO',
+          passed: earthReturnSeg !== null,
+        },
+        {
+          id: 'corridor',
+          label: 'Earth Return Perigee Alt',
+          targetText: '< 4,000 km',
+          currentText: Number.isFinite(earthPeAltKm)
+            ? `${Math.round(earthPeAltKm).toLocaleString()} km`
+            : '—',
+          passed: earthReturnSeg !== null && earthPeAltKm < 4_000,
+        },
+        {
+          id: 'dv',
+          label: 'TEI Fuel Budget',
+          targetText: '≤ 1,300 m/s',
+          currentText: `${Math.round(view.totalDvMps)} m/s`,
+          passed: view.totalDvMps > 400 && view.totalDvMps <= 1_300,
         },
       ];
       return { criteria, allPassed: criteria.every((c) => c.passed) };

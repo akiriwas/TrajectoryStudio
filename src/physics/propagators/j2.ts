@@ -11,6 +11,7 @@ import { integrateRk45 } from '../math/rk45';
 import { stateVectorToElements } from '../kepler/coe';
 import { assertFiniteState } from '../validation/sanitize';
 import { norm } from '../math/vec3';
+import { computeDragAcceleration, type DragConfig } from './atmosphere';
 
 export const J2_CAPABILITIES: PropagatorCapabilities = {
   id: 'j2_rk45',
@@ -83,13 +84,15 @@ export function computeAnalyticalJ2Rates(
 }
 
 /**
- * Integrates a single spacecraft state under central gravity + J2 from initial.epochSec to targetEpochSec.
+ * Integrates a single spacecraft state under central gravity + J2 (+ optional atmospheric drag)
+ * from initial.epochSec to targetEpochSec.
  */
 export function propagateJ2State(
   initial: StateVector,
   targetEpochSec: number,
   body: CelestialBody,
-  maxSteps = 50_000
+  maxSteps = 50_000,
+  dragConfig?: DragConfig
 ): StateVector {
   assertFiniteState(initial, 'propagateJ2State.initial');
   if (Math.abs(targetEpochSec - initial.epochSec) < 1e-9) {
@@ -98,21 +101,27 @@ export function propagateJ2State(
 
   const y0 = [initial.r[0], initial.r[1], initial.r[2], initial.v[0], initial.v[1], initial.v[2]];
   const deriv = (_t: number, y: Float64Array, out: Float64Array) => {
-    const a = computeJ2Acceleration([y[0]!, y[1]!, y[2]!], body);
-    out[0] = y[3]!;
-    out[1] = y[4]!;
-    out[2] = y[5]!;
-    out[3] = a[0];
-    out[4] = a[1];
-    out[5] = a[2];
+    const rVec: Vec3 = [y[0]!, y[1]!, y[2]!];
+    const vVec: Vec3 = [y[3]!, y[4]!, y[5]!];
+    const aJ2 = computeJ2Acceleration(rVec, body);
+    const aDrag = computeDragAcceleration(rVec, vVec, body, dragConfig);
+    out[0] = vVec[0];
+    out[1] = vVec[1];
+    out[2] = vVec[2];
+    out[3] = aJ2[0] + aDrag[0];
+    out[4] = aJ2[1] + aDrag[1];
+    out[5] = aJ2[2] + aDrag[2];
   };
+
+  // Stop cleanly at surface or 80 km dense re-entry interface when drag is active
+  const stopRadius = dragConfig?.enabled && body.id === 'earth' ? body.radius + 80_000 : body.radius;
 
   const res = integrateRk45(y0, initial.epochSec, targetEpochSec, deriv, {
     rtol: 1e-9,
     atol: 1e-6,
     maxSteps,
     maxOutputSamples: 2,
-    shouldStop: (_t, y) => Math.hypot(y[0]!, y[1]!, y[2]!) <= body.radius,
+    shouldStop: (_t, y) => Math.hypot(y[0]!, y[1]!, y[2]!) <= stopRadius,
   });
 
   return assertFiniteState(
@@ -127,7 +136,7 @@ export function propagateJ2State(
 }
 
 /**
- * Numerically integrates a multi-orbit J2 trajectory segment using RK45,
+ * Numerically integrates a multi-orbit J2 (+ optional atmospheric drag) trajectory segment using RK45,
  * recording up to `maxSamples` (<= 4096) packed [t, rx, ry, rz, vx, vy, vz] vertices.
  */
 export function sampleJ2Trajectory(
@@ -139,26 +148,33 @@ export function sampleJ2Trajectory(
     maxSteps?: number;
     segmentIndex?: number;
     sourceNodeId?: string | null;
+    dragConfig?: DragConfig;
   }
 ): TrajectorySegment {
   assertFiniteState(initial, 'sampleJ2Trajectory.initial');
+  const dragConfig = options?.dragConfig;
   const y0 = [initial.r[0], initial.r[1], initial.r[2], initial.v[0], initial.v[1], initial.v[2]];
   const deriv = (_t: number, y: Float64Array, out: Float64Array) => {
-    const a = computeJ2Acceleration([y[0]!, y[1]!, y[2]!], body);
-    out[0] = y[3]!;
-    out[1] = y[4]!;
-    out[2] = y[5]!;
-    out[3] = a[0];
-    out[4] = a[1];
-    out[5] = a[2];
+    const rVec: Vec3 = [y[0]!, y[1]!, y[2]!];
+    const vVec: Vec3 = [y[3]!, y[4]!, y[5]!];
+    const aJ2 = computeJ2Acceleration(rVec, body);
+    const aDrag = computeDragAcceleration(rVec, vVec, body, dragConfig);
+    out[0] = vVec[0];
+    out[1] = vVec[1];
+    out[2] = vVec[2];
+    out[3] = aJ2[0] + aDrag[0];
+    out[4] = aJ2[1] + aDrag[1];
+    out[5] = aJ2[2] + aDrag[2];
   };
+
+  const stopRadius = dragConfig?.enabled && body.id === 'earth' ? body.radius + 80_000 : body.radius;
 
   const res = integrateRk45(y0, initial.epochSec, initial.epochSec + durationSec, deriv, {
     rtol: 1e-9,
     atol: 1e-6,
     maxSteps: options?.maxSteps ?? 50_000,
     maxOutputSamples: options?.maxSamples ?? 1200,
-    shouldStop: (_t, y) => Math.hypot(y[0]!, y[1]!, y[2]!) <= body.radius,
+    shouldStop: (_t, y) => Math.hypot(y[0]!, y[1]!, y[2]!) <= stopRadius,
   });
 
   const elements = stateVectorToElements(initial, body.mu);

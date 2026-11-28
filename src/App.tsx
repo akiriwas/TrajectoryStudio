@@ -30,6 +30,7 @@ export const App: React.FC = () => {
   const groundTrackHeightPx = useTrajectoryStore((s) => s.viewport.groundTrackHeightPx);
   const isWorkerPropagating = useTrajectoryStore((s) => s.viewport.isWorkerPropagating);
   const physicsModelId = useTrajectoryStore((s) => s.doc.physicsModelId);
+  const dragConfig = useTrajectoryStore((s) => s.doc.dragConfig);
   const bodySystemId = useTrajectoryStore((s) => s.doc.bodySystemId);
   const primaryBodyId = useTrajectoryStore((s) => s.doc.primaryBodyId);
   const initialState = useTrajectoryStore((s) => s.doc.initialState);
@@ -52,7 +53,8 @@ export const App: React.FC = () => {
       return;
     }
 
-    const cacheKey = `${physicsModelId}:${bodySystemId}:${primaryBodyId}:${initialState.epochSec}:${initialState.r.join(',')}:${initialState.v.join(',')}`;
+    const dragKey = dragConfig?.enabled ? `drag:${dragConfig.cdAreaOverMass.toFixed(4)}` : 'nodrag';
+    const cacheKey = `${physicsModelId}:${dragKey}:${bodySystemId}:${primaryBodyId}:${initialState.epochSec}:${initialState.r.join(',')}:${initialState.v.join(',')}`;
     const timer = setTimeout(() => {
       setWorkerPropagating(true);
       let durationSec: number;
@@ -60,7 +62,9 @@ export const App: React.FC = () => {
         const body = getBody(primaryBodyId);
         const coe = stateVectorToElements(initialState, body.mu);
         const period = coe.periodSec ?? 5600;
-        durationSec = Math.min(7 * 86_400, Math.max(6 * 3600, period * 15));
+        durationSec = dragConfig?.enabled
+          ? Math.min(5 * 86_400, Math.max(2 * 86_400, period * 45))
+          : Math.min(7 * 86_400, Math.max(6 * 3600, period * 15));
       } else if (bodySystemId === 'earth_moon_cr3bp') {
         durationSec = 36 * 86_400; // ~2.5 Halo/Lyapunov loops or full L4 tadpole arc
       } else if (bodySystemId === 'solar_system') {
@@ -78,6 +82,7 @@ export const App: React.FC = () => {
           durationSec,
           maxSteps: 50_000,
           maxSamples: 1600,
+          dragConfig: physicsModelId === 'j2_rk45' ? dragConfig : undefined,
         },
         {
           onSuccess: (segment) => {
@@ -95,6 +100,7 @@ export const App: React.FC = () => {
     return () => clearTimeout(timer);
   }, [
     physicsModelId,
+    dragConfig,
     bodySystemId,
     primaryBodyId,
     initialState,
@@ -211,7 +217,9 @@ export const App: React.FC = () => {
                   ? 'Propagating Yoshida Symplectic…'
                   : physicsModelId === 'nbody_rk45'
                     ? 'Propagating CR3BP / N-Body RK45…'
-                    : 'Propagating J₂ RK45…'}
+                    : dragConfig?.enabled
+                      ? 'Propagating J₂ + Drag RK45…'
+                      : 'Propagating J₂ RK45…'}
               </div>
             )}
 

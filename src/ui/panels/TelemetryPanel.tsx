@@ -637,6 +637,75 @@ export const TelemetryPanel: React.FC = () => {
           </section>
         )}
 
+        {/* Atmospheric Drag & LEO Decay Readout */}
+        {view.dragDiagnostics && (
+          <section
+            data-testid="drag-decay-card"
+            className="space-y-1.5 rounded-lg border p-2.5 text-xs"
+            style={{
+              borderColor: view.dragDiagnostics.willReenterInSegment
+                ? 'var(--accent-danger)'
+                : 'var(--accent-prograde)',
+              background: view.dragDiagnostics.willReenterInSegment
+                ? 'color-mix(in srgb, var(--accent-danger) 10%, var(--surface-elevated))'
+                : 'var(--surface-elevated)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-bold uppercase tracking-wider"
+                style={{
+                  color: view.dragDiagnostics.willReenterInSegment
+                    ? 'var(--accent-danger)'
+                    : 'var(--accent-prograde)',
+                }}
+              >
+                Atmospheric Drag · US Std 76
+              </span>
+              <span
+                data-testid="drag-status-badge"
+                className="rounded px-1.5 py-0.5 font-mono text-[10px] font-bold"
+                style={{
+                  background: 'var(--bg-canvas)',
+                  color: view.dragDiagnostics.willReenterInSegment
+                    ? 'var(--accent-danger)'
+                    : 'var(--accent-prograde)',
+                }}
+              >
+                {view.dragDiagnostics.willReenterInSegment ? 'RE-ENTRY PREDICTED' : 'STABLE'}
+              </span>
+            </div>
+            <dl className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+              <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Air Density ρ(h)
+                </dt>
+                <dd className="tabular-nums font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {view.dragDiagnostics.densityKgPerM3 > 0
+                    ? `${view.dragDiagnostics.densityKgPerM3.toExponential(2)} kg/m³`
+                    : '0 (Vacuum)'}
+                </dd>
+              </div>
+              <div className="rounded px-2 py-1" style={{ background: 'var(--bg-canvas)' }}>
+                <dt className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Decay Rate
+                </dt>
+                <dd
+                  className="tabular-nums font-semibold"
+                  style={{
+                    color:
+                      view.dragDiagnostics.approxDecayKmPerDay >= 1
+                        ? 'var(--accent-danger)'
+                        : 'var(--text-primary)',
+                  }}
+                >
+                  −{view.dragDiagnostics.approxDecayKmPerDay.toFixed(2)} km/day
+                </dd>
+              </div>
+            </dl>
+          </section>
+        )}
+
         {/* J2 Oblateness Precession Readout (M4a Advanced Mode) */}
         {view.j2Rates && (
           <section

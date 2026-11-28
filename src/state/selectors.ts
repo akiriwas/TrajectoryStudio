@@ -24,6 +24,7 @@ import {
 } from '../physics/propagators/cr3bpNbody';
 import { computeEclipseAnalysis } from '../physics/ops/eclipse';
 import { evaluateStationTracking } from '../physics/ops/groundStations';
+import { computeDragDiagnostics } from '../physics/propagators/atmosphere';
 import { isTleStale, parseTleText } from '../physics/validation/tleParser';
 import { norm } from '../physics/math/vec3';
 
@@ -109,7 +110,7 @@ export function computeCurrentState(
     }
     const dt = simTimeSec - doc.initialState.epochSec;
     if (Math.abs(dt) <= 10 * 86_400) {
-      return propagateJ2State(doc.initialState, simTimeSec, body, 8_000);
+      return propagateJ2State(doc.initialState, simTimeSec, body, 8_000, doc.dragConfig);
     }
   }
 
@@ -128,9 +129,14 @@ export function computeDerivedView(
   activeStationId: string | null = null
 ): DerivedSimulationView {
   const attachOps = (
-    base: Omit<DerivedSimulationView, 'eclipse' | 'stationTracking'>
+    base: Omit<DerivedSimulationView, 'dragDiagnostics' | 'eclipse' | 'stationTracking'>,
+    dragSegment: TrajectorySegment | null = null
   ): DerivedSimulationView => ({
     ...base,
+    dragDiagnostics:
+      doc.physicsModelId === 'j2_rk45' && doc.dragConfig?.enabled
+        ? computeDragDiagnostics(base.currentState, getBody(base.activeBodyId), doc.dragConfig, dragSegment ?? base.activeSegment)
+        : null,
     eclipse: computeEclipseAnalysis(base.currentState, base.activeSegment, doc.bodySystemId),
     stationTracking: evaluateStationTracking(
       activeStationId,
@@ -282,13 +288,17 @@ export function computeDerivedView(
     const elements = stateVectorToElements(currentState, body.mu, doc.editorNominalAngles);
     const rates = computeAnalyticalJ2Rates(elements, body);
 
+    const fallbackDur = doc.dragConfig?.enabled
+      ? Math.min(2 * 86_400, (elements.periodSec ?? 5600) * 24)
+      : Math.min(12 * 3600, (elements.periodSec ?? 5600) * 3);
+
     const seg =
       numericalCache ??
       sampleJ2Trajectory(
         doc.initialState,
         body,
-        Math.min(12 * 3600, (elements.periodSec ?? 5600) * 3),
-        { maxSteps: 6000, maxSamples: 400 }
+        fallbackDur,
+        { maxSteps: 6000, maxSamples: 400, dragConfig: doc.dragConfig }
       );
 
     return attachOps({

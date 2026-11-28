@@ -1,4 +1,5 @@
 import type { BodyId, BodySystemId, StateVector, TrajectorySegment } from '../physics/types';
+import type { DragConfig } from '../physics/propagators/atmosphere';
 import type { StructuredAppError } from '../state/types';
 
 export type WorkerNumericalModelId = 'j2_rk45' | 'nbody_rk45' | 'nbody_yoshida';
@@ -12,6 +13,7 @@ export interface NumericalWorkerRequest {
   readonly durationSec: number;
   readonly maxSteps: number;
   readonly maxSamples: number;
+  readonly dragConfig?: DragConfig;
 }
 
 export type NumericalWorkerResponse =

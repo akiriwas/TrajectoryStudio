@@ -1,19 +1,25 @@
 import type { SimulationDocument } from '../state/types';
+import type { BodyId } from '../physics/types';
 import { CELESTIAL_BODIES, DEG_TO_RAD } from '../physics/constants/bodies';
 import { elementsToStateVector } from '../physics/kepler/coe';
 import { parseTleText } from '../physics/validation/tleParser';
 import { propagateSgp4State } from '../physics/propagators/sgp4Adapter';
 import {
   buildApollo8FreeReturnMission,
+  buildApolloTeiReturnMission,
+  buildArtemis1DroMission,
+  buildArtemis2FreeReturnMission,
   buildTargetedFlybyInitialState,
 } from '../physics/ephemeris/encounters';
 import {
+  createArtemisNrhoState,
   createCr3bpL1LyapunovState,
   createCr3bpL2HaloState,
   createCr3bpL4TadpoleState,
 } from '../physics/propagators/cr3bpNbody';
 
 const EARTH = CELESTIAL_BODIES.earth;
+const MOON = CELESTIAL_BODIES.moon;
 
 /** Authentic ISS sample TLE (valid checksums) for offline SGP4 exploration */
 export const SAMPLE_ISS_TLE = {
@@ -30,6 +36,7 @@ export interface RealWorldPreset {
   readonly educationNote: string;
   readonly recommendedGroundTrack?: boolean;
   readonly recommendedTimeWarp?: number;
+  readonly recommendedFocusBody?: BodyId;
   createDocument(): SimulationDocument;
 }
 
@@ -117,6 +124,58 @@ export const REAL_WORLD_PRESETS: readonly RealWorldPreset[] = [
           },
         ],
         editorNominalAngles: { raan: 35 * DEG_TO_RAD, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-leo-drag-decay',
+    name: 'VLEO Atmospheric Drag Decay (225 km)',
+    category: 'LEO',
+    tagline: '225 km · 51.6° · J₂ + Exponential Atmosphere · Rapid Spiral-In Re-Entry',
+    educationNote:
+      'In Very Low Earth Orbit (~225 km), Earth’s upper thermosphere is dense enough to steal orbital energy every revolution! Compare the spiraling J₂ + Drag path against the dashed unperturbed Keplerian ghost, or raise Semi-Major Axis (a) above 400 km to escape rapid decay.',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 2_000,
+    createDocument() {
+      const st = elementsToStateVector(
+        {
+          semiMajorAxis: EARTH.radius + 225_000,
+          eccentricity: 0.002,
+          inclination: 51.6 * DEG_TO_RAD,
+          raan: 25 * DEG_TO_RAD,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-leo-drag-decay',
+          title: 'VLEO Atmospheric Drag Decay (J₂ + US Std Atm 1976)',
+          instructions:
+            'Active J₂ + Atmospheric Drag RK45 (C_D·A/m = 0.060 m²/kg)! Watch the orbit visibly spiral inward toward re-entry compared to the dashed starting orbit. Adjust Drag C_D·A/m in Advanced or raise altitude (a) above 400 km to see exponential atmospheric density drop off!',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'j2_rk45',
+        dragConfig: { enabled: true, cdAreaOverMass: 0.06 },
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [
+          {
+            id: 'vleo-initial-ghost',
+            label: 'Initial 225 km Orbit',
+            state: st,
+            physicsModelId: 'keplerian',
+          },
+        ],
+        editorNominalAngles: { raan: 25 * DEG_TO_RAD, argPeriapsis: 0 },
       };
     },
   },
@@ -297,6 +356,39 @@ export const REAL_WORLD_PRESETS: readonly RealWorldPreset[] = [
     },
   },
   {
+    id: 'preset-artemis-nrho',
+    name: 'NASA Artemis / Lunar Gateway 9:2 NRHO',
+    category: 'CR3BP / Lagrange',
+    tagline: 'Idealized CR3BP · 9:2 Southern NRHO (T = 6.68d · 1,825 × 70,138 km)',
+    educationNote:
+      'The exact baseline orbit of NASA’s Lunar Gateway space station! This 3D Southern Near-Rectilinear Halo Orbit skims 1,825 km above the Moon’s North Pole and loiters 70,138 km over the South Pole—maintaining continuous Earth DSN line-of-sight and near-zero eclipses.',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 20_000,
+    recommendedFocusBody: 'moon',
+    createDocument() {
+      const st = createArtemisNrhoState(0);
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-artemis-nrho',
+          title: 'NASA Artemis / Lunar Gateway 9:2 Southern NRHO (CR3BP)',
+          instructions:
+            'NASA Lunar Gateway 9:2 Southern NRHO in Idealized Earth–Moon CR3BP! Focused on the Moon in the Co-Rotating frame so you can see the tall 3D polar loop looming over the Lunar South Pole. Try enabling NASA DSN Auto in Track ▾ to verify uninterrupted Earth comms!',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_moon_cr3bp',
+        primaryBodyId: 'earth',
+        physicsModelId: 'nbody_rk45',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
     id: 'preset-cr3bp-l2-halo',
     name: 'Earth–Moon L₂ 3D Northern Halo Orbit',
     category: 'CR3BP / Lagrange',
@@ -393,6 +485,83 @@ export const REAL_WORLD_PRESETS: readonly RealWorldPreset[] = [
     },
   },
   {
+    id: 'preset-artemis-1',
+    name: 'Artemis I — Lunar Powered Flyby & DRO',
+    category: 'Multi-Body',
+    tagline: 'Nov 2022 · 130 km Outbound Powered Flyby (OPF) → 54,000 km Distant Retrograde Orbit',
+    educationNote:
+      'NASA’s uncrewed Orion flight test! Skims 130 km over the Moon for its Outbound Powered Flyby (OPF-1) burn, climbs to 54,000 km apolune (~440,000 km from Earth), and fires DRO Insertion (DRI) to enter a high-altitude circular Distant Retrograde Orbit inside the Moon’s SOI!',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 20_000,
+    createDocument() {
+      const mission = buildArtemis1DroMission();
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-artemis-1',
+          title: 'Artemis I — 130 km Powered Flyby & DRO (Patched Conics)',
+          instructions:
+            'Full NASA Artemis I 2-burn trajectory! Both OPF-1 (130 km perilune) and DRI (54,000 km Distant Retrograde Insertion) are pre-planned in the Maneuvers tab. Press Space to fly the full Earth → Moon DRO mission, or click Focus → Moon to inspect the giant retrograde loop!',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: mission.initialState.epochSec,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: mission.initialState,
+        maneuverLedger: [
+          {
+            id: 'artemis1-opf1',
+            burnEpochSec: mission.opfEpochSec,
+            dvVnb: [mission.opfRetrogradeDvMps, 0, 0],
+            label: 'OPF-1 @ 130 km Perilune',
+          },
+          {
+            id: 'artemis1-dri',
+            burnEpochSec: mission.driEpochSec,
+            dvVnb: [mission.driProgradeDvMps, 0, 0],
+            label: 'DRI @ 54,000 km DRO',
+          },
+        ],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-artemis-2',
+    name: 'Artemis II — Crewed Lunar Free-Return Flyby',
+    category: 'Multi-Body',
+    tagline: 'Crewed Orion · 7,500 km Far-Side Flyby → Unpowered Free-Return to Earth',
+    educationNote:
+      'NASA’s first crewed lunar mission since Apollo! Loops 7,500 km beyond the lunar far side (~393,600 km from Earth) on a pure passive free-return trajectory—using only the Moon’s gravity to sling the crew safely back into Earth’s atmospheric re-entry corridor with zero lunar burns required!',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 20_000,
+    createDocument() {
+      const mission = buildArtemis2FreeReturnMission();
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-artemis-2',
+          title: 'Artemis II — Crewed Lunar Free-Return Flyby (Patched Conics)',
+          instructions:
+            'Authentic Artemis II crewed free-return trajectory! Notice how Orion swings 7,500 km past the lunar far side and returns straight to Earth with zero lunar burns. Try enabling NASA DSN Auto in Track ▾ to watch the far-side LUNAR BLACKOUT during flyby!',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: mission.initialState.epochSec,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: mission.initialState,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
     id: 'preset-apollo-8',
     name: 'Apollo 8 — Lunar Free-Return & LOI-1 Capture',
     category: 'Multi-Body',
@@ -428,6 +597,93 @@ export const REAL_WORLD_PRESETS: readonly RealWorldPreset[] = [
         ],
         pinnedGhosts: [],
         editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-apollo-tei-return',
+    name: 'Apollo Trans-Earth Injection (TEI) Return',
+    category: 'Multi-Body',
+    tagline: '111 km Circular LLO → Far-Side TEI Burn (+920 m/s) → Earth Re-Entry',
+    educationNote:
+      'The return-home counterpart to Apollo 8 LOI-1! You begin in a 111 km circular Low Lunar Orbit around the Moon. Open Maneuvers, select "TEI Burn @ Far Side", and fire Prograde (~+920 m/s) behind the Moon to escape Lunar SOI and drop straight back toward Earth!',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 2_000,
+    recommendedFocusBody: 'moon',
+    createDocument() {
+      const mission = buildApolloTeiReturnMission();
+      const dvHint = Math.round(mission.teiProgradeDvMps);
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-apollo-tei-return',
+          title: 'Apollo Trans-Earth Injection (TEI) Return (Patched Conics)',
+          instructions: `You are orbiting 111 km above the Moon! Open the Maneuvers tab, select "TEI Burn @ Far Side", and dial Prograde to +${dvHint} m/s to escape the Moon’s SOI and fly home to Earth — then switch Focus → Earth to watch the return leg!`,
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: mission.initialState.epochSec,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: mission.initialState,
+        maneuverLedger: [
+          {
+            id: 'apollo-tei-burn',
+            burnEpochSec: mission.teiEpochSec,
+            dvVnb: [0, 0, 0],
+            label: 'TEI Burn @ Far Side',
+          },
+        ],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+  },
+  {
+    id: 'preset-lunar-south-pole-frozen',
+    name: 'Lunar South Pole Frozen Relay (Artemis ELFO)',
+    category: 'Multi-Body',
+    tagline: 'Moon SOI · 250 × 6,500 km · i = 90° · ω = 90° (South Pole Loiter)',
+    educationNote:
+      'Designed like NASA’s Lunar Communications Relay & Navigation System (LCRNS): a polar elliptical orbit with Argument of Perilune ω = 90° so the satellite whips fast over the North Pole and hangs slowly over the Artemis South Pole landing sites for ~9 hours per orbit!',
+    recommendedGroundTrack: false,
+    recommendedTimeWarp: 1_000,
+    recommendedFocusBody: 'moon',
+    createDocument() {
+      const rp = MOON.radius + 250_000;
+      const ra = MOON.radius + 6_500_000;
+      const st = elementsToStateVector(
+        {
+          semiMajorAxis: 0.5 * (rp + ra),
+          eccentricity: (ra - rp) / (ra + rp),
+          inclination: 90 * DEG_TO_RAD,
+          raan: 25 * DEG_TO_RAD,
+          argPeriapsis: 90 * DEG_TO_RAD,
+          trueAnomaly: 180 * DEG_TO_RAD,
+        },
+        MOON.mu,
+        0,
+        'moon'
+      );
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'preset-lunar-south-pole-frozen',
+          title: 'Lunar South Pole Elliptical Relay (Artemis ELFO)',
+          instructions:
+            'Orbiting the Moon in an Elliptical Lunar Frozen Relay Orbit! Apolune hovers 6,500 km directly over the Lunar South Pole so Artemis surface crews get long uninterrupted comms passes.',
+          mode: 'advanced',
+          locks: [],
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: st,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 25 * DEG_TO_RAD, argPeriapsis: 90 * DEG_TO_RAD },
       };
     },
   },

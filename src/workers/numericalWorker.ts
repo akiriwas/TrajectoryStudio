@@ -15,6 +15,7 @@ self.onmessage = (event: MessageEvent<NumericalWorkerRequest>) => {
       segment = sampleJ2Trajectory(req.initialState, body, req.durationSec, {
         maxSteps: req.maxSteps,
         maxSamples: req.maxSamples,
+        dragConfig: req.dragConfig,
       });
     } else {
       segment = sampleCr3bpNBodyTrajectory(
