@@ -12,9 +12,11 @@ import {
   Mail,
   Linkedin,
   Code2,
+  Download,
 } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import { getReferenceUrl } from '../../reference/referenceData';
+import { downloadDiagnosticsLog, getDiagnosticLogs } from '../../diagnostics/logger';
 
 /** Easy-to-update author & project metadata displayed in the About dialog */
 export const ABOUT_METADATA = {
@@ -287,19 +289,36 @@ export const AboutModal: React.FC = () => {
             style={{ color: 'var(--accent-primary)' }}
           >
             <BookOpen className="h-3.5 w-3.5" />
-            <span>Equations & Reference Guide ↗</span>
+            <span>Reference Guide ↗</span>
           </a>
-          <button
-            type="button"
-            onClick={() => setActiveDrawer('none')}
-            className="rounded-md px-3.5 py-1.5 text-xs font-semibold"
-            style={{
-              background: 'var(--accent-primary)',
-              color: '#070b14',
-            }}
-          >
-            Done
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="about-download-log"
+              onClick={() => downloadDiagnosticsLog()}
+              title="Download client & Web Worker diagnostics log (.log)"
+              className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-[11px] font-semibold"
+              style={{
+                borderColor: 'var(--border-strong)',
+                background: 'var(--bg-canvas)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Log ({getDiagnosticLogs().length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveDrawer('none')}
+              className="rounded-md px-3.5 py-1.5 text-xs font-semibold"
+              style={{
+                background: 'var(--accent-primary)',
+                color: '#070b14',
+              }}
+            >
+              Done
+            </button>
+          </div>
         </div>
       </div>
     </div>
