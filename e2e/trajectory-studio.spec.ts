@@ -67,6 +67,18 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
     await presentBtn.click();
     await expect(page.getByTestId('ground-track-panel')).toBeVisible();
 
+    // 6b. Switch to Chase camera on far side of Earth (nu = 180 deg) -> unobstructed planet-aware chase!
+    await page.getByRole('button', { name: /Switch to Dark Space Mode/i }).click();
+    await page.getByRole('button', { name: 'Close Ground Track' }).click();
+    await page.getByRole('tab', { name: /6 Elements/i }).click();
+    const nuInput = page.getByLabel('True Anomaly numeric value (deg)');
+    await nuInput.click();
+    await nuInput.fill('180');
+    await nuInput.press('Enter');
+    await page.getByRole('button', { name: 'Chase', exact: true }).click();
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: 'test-results/chase-camera-far-side.png' });
+
     // 7. Open About modal & verify author / Gemini credits
     await page.getByTestId('btn-about').click();
     await expect(page.getByTestId('about-modal')).toBeVisible();

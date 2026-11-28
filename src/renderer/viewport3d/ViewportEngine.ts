@@ -22,6 +22,15 @@ import { OrbitLines } from './OrbitLines';
 import { GeometricOverlays } from './GeometricOverlays';
 import { ManeuverGizmo, type GizmoHandleInfo } from './ManeuverGizmo';
 import { ProximityLvlhLayer } from './ProximityLvlhLayer';
+import {
+  computeIdealChaseLocalOffset,
+  computeOrbitalChaseBasis,
+  localChaseOffsetToWorld,
+  resolvePlanetOcclusion,
+  worldCamToLocalChaseOffset,
+  type ChaseOccluder,
+  type OrbitalChaseBasis,
+} from '../chaseCamera';
 import { getOrbitalFrameBasis } from '../../physics/kepler/coe';
 import { getSystemRootBody, isEclipticSystem } from '../../physics/ephemeris/analytical';
 import type { CameraPresetId, DerivedSimulationView } from '../../state/types';
@@ -98,6 +107,10 @@ export class ViewportEngine {
   private lastFrameMs = 0;
   private lastCameraPresetNonce = -1;
   private cameraTargetLerp: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  private chaseLocalOffset: THREE.Vector3 | null = null;
+  private lastChaseScPos: THREE.Vector3 | null = null;
+  private isUserOrbiting = false;
+  private lastUserInteractionMs = 0;
   private latestDerivedView: DerivedSimulationView | null = null;
   private activeDrag: ActiveGizmoDrag | null = null;
   private pointerDownPos: { x: number; y: number } | null = null;
@@ -141,6 +154,12 @@ export class ViewportEngine {
     this.controls.maxDistance = 180;
     this.controls.addEventListener('start', () => {
       this.cameraTargetLerp = null;
+      this.isUserOrbiting = true;
+      this.lastUserInteractionMs = performance.now();
+    });
+    this.controls.addEventListener('end', () => {
+      this.isUserOrbiting = false;
+      this.lastUserInteractionMs = performance.now();
     });
 
     // Lighting
@@ -377,6 +396,60 @@ export class ViewportEngine {
     this.labelRenderer.setSize(width, height);
   }
 
+  private getChaseFrameContext(view: DerivedSimulationView): {
+    scPos: THREE.Vector3;
+    primaryBodyCenter: THREE.Vector3;
+    primaryBodyRadius: number;
+    basis: OrbitalChaseBasis;
+    occluders: ChaseOccluder[];
+  } {
+    const { doc, viewport } = this.store.getState();
+    const ctx = createSystemScaleContext(
+      doc.bodySystemId,
+      viewport.focusBodyId,
+      viewport.simTimeSec,
+      viewport.cameraFrame
+    );
+    const scPos = localBodyPosToScene(
+      view.currentState.r,
+      view.currentState.bodyId,
+      view.currentState.epochSec,
+      ctx
+    );
+    const vDir = localBodyDirToScene(
+      view.currentState.v,
+      view.currentState.bodyId,
+      ctx
+    ).normalize();
+
+    const isSolarOverview = doc.bodySystemId === 'solar_system' && viewport.focusBodyId === 'sun';
+    const focusVisualRadius = isSolarOverview ? 4.2 : 1.0;
+    const focusCenter = new THREE.Vector3(0, 0, 0);
+
+    const occluders: ChaseOccluder[] = [{ center: focusCenter, radius: focusVisualRadius }];
+    let primaryBodyCenter = focusCenter;
+    let primaryBodyRadius = focusVisualRadius;
+
+    if (view.currentState.bodyId !== viewport.focusBodyId) {
+      const scBodyCenter = localBodyPosToScene(
+        [0, 0, 0],
+        view.currentState.bodyId,
+        view.currentState.epochSec,
+        ctx
+      );
+      const scBodyRadius = Math.max(
+        0.04,
+        getBody(view.currentState.bodyId).radius / ctx.metersPerUnit
+      );
+      occluders.push({ center: scBodyCenter, radius: scBodyRadius });
+      primaryBodyCenter = scBodyCenter;
+      primaryBodyRadius = scBodyRadius;
+    }
+
+    const basis = computeOrbitalChaseBasis(scPos, vDir, primaryBodyCenter);
+    return { scPos, primaryBodyCenter, primaryBodyRadius, basis, occluders };
+  }
+
   private applyCameraPreset(preset: CameraPresetId): void {
     const state = this.store.getState();
     const { doc, viewport } = state;
@@ -436,6 +509,11 @@ export class ViewportEngine {
     const nextPos = new THREE.Vector3();
     const nextTarget = new THREE.Vector3(0, 0, 0);
 
+    if (preset !== 'chase') {
+      this.chaseLocalOffset = null;
+      this.lastChaseScPos = null;
+    }
+
     switch (preset) {
       case 'free':
         nextPos.set(dist * 0.72, dist * 0.54, dist * 0.78);
@@ -453,23 +531,29 @@ export class ViewportEngine {
         break;
       }
       case 'chase': {
-        const scPos = localBodyPosToScene(
-          view.currentState.r,
-          view.currentState.bodyId,
-          view.currentState.epochSec,
-          ctx
+        if (viewport.proxViewMode && this.proximityLvlhLayer.group.visible) {
+          nextTarget.set(0, 0, 0);
+          nextPos.set(dist * 0.6, dist * 0.45, dist * 0.75);
+          break;
+        }
+        const chaseCtx = this.getChaseFrameContext(view);
+        const idealLocal = computeIdealChaseLocalOffset(
+          chaseCtx.scPos,
+          chaseCtx.primaryBodyCenter,
+          chaseCtx.primaryBodyRadius,
+          dist
         );
-        const vDir = localBodyDirToScene(
-          view.currentState.v,
-          view.currentState.bodyId,
-          ctx
-        ).normalize();
-        const chaseOffset = Math.max(1.6, dist * 0.12);
-        nextTarget.copy(scPos);
-        nextPos
-          .copy(scPos)
-          .addScaledVector(vDir, -chaseOffset)
-          .add(new THREE.Vector3(0, chaseOffset * 0.55, chaseOffset * 0.55));
+        const rawPos = localChaseOffsetToWorld(chaseCtx.scPos, chaseCtx.basis, idealLocal);
+        const safePos = resolvePlanetOcclusion(
+          rawPos,
+          chaseCtx.scPos,
+          chaseCtx.occluders,
+          chaseCtx.basis.crossTrack
+        );
+        this.chaseLocalOffset = worldCamToLocalChaseOffset(safePos, chaseCtx.scPos, chaseCtx.basis);
+        this.lastChaseScPos = chaseCtx.scPos.clone();
+        nextTarget.copy(chaseCtx.scPos);
+        nextPos.copy(safePos);
         break;
       }
     }
@@ -609,23 +693,13 @@ export class ViewportEngine {
     this.bodyMesh.group.visible = true;
     this.orbitLines.group.visible = true;
     this.maneuverGizmo.group.visible = true;
-    this.controls.minDistance = 1.12;
+    this.controls.minDistance = viewport.cameraPreset === 'chase' ? 0.18 : 1.12;
 
     if (viewport.cameraPresetNonce !== this.lastCameraPresetNonce) {
       this.lastCameraPresetNonce = viewport.cameraPresetNonce;
       if (this.lastCameraPresetNonce > 0) {
         this.applyCameraPreset(viewport.cameraPreset);
       }
-    }
-
-    if (viewport.cameraPreset === 'chase' && !this.cameraTargetLerp) {
-      const scPos = localBodyPosToScene(
-        view.currentState.r,
-        view.currentState.bodyId,
-        view.currentState.epochSec,
-        ctx
-      );
-      this.controls.target.lerp(scPos, 0.12);
     }
 
     const spotlight = viewport.activeElement ?? viewport.hoveredElement;
@@ -702,10 +776,44 @@ export class ViewportEngine {
       state.advanceClock(dtSec);
     }
 
+    let controlsUpdated = false;
+    const isPlanetChaseActive =
+      state.viewport.cameraPreset === 'chase' &&
+      !this.proximityLvlhLayer.group.visible &&
+      this.latestDerivedView !== null;
+
     if (this.cameraTargetLerp) {
+      // Keep Chase lerp target locked onto moving spacecraft & swing cleanly around planet
+      let activeChaseCtx: ReturnType<ViewportEngine['getChaseFrameContext']> | null = null;
+      if (isPlanetChaseActive && this.chaseLocalOffset && this.latestDerivedView) {
+        activeChaseCtx = this.getChaseFrameContext(this.latestDerivedView);
+        const rawPos = localChaseOffsetToWorld(
+          activeChaseCtx.scPos,
+          activeChaseCtx.basis,
+          this.chaseLocalOffset
+        );
+        const safePos = resolvePlanetOcclusion(
+          rawPos,
+          activeChaseCtx.scPos,
+          activeChaseCtx.occluders,
+          activeChaseCtx.basis.crossTrack
+        );
+        this.cameraTargetLerp.target.copy(activeChaseCtx.scPos);
+        this.cameraTargetLerp.pos.copy(safePos);
+        this.lastChaseScPos = activeChaseCtx.scPos.clone();
+      }
       const alpha = Math.min(1, dtSec * 7.5);
       this.camera.position.lerp(this.cameraTargetLerp.pos, alpha);
       this.controls.target.lerp(this.cameraTargetLerp.target, alpha);
+      if (activeChaseCtx) {
+        const sweptSafe = resolvePlanetOcclusion(
+          this.camera.position,
+          activeChaseCtx.scPos,
+          activeChaseCtx.occluders,
+          activeChaseCtx.basis.crossTrack
+        );
+        this.camera.position.copy(sweptSafe);
+      }
       if (
         this.camera.position.distanceTo(this.cameraTargetLerp.pos) < 0.02 &&
         this.controls.target.distanceTo(this.cameraTargetLerp.target) < 0.02
@@ -714,9 +822,65 @@ export class ViewportEngine {
         this.controls.target.copy(this.cameraTargetLerp.target);
         this.cameraTargetLerp = null;
       }
+    } else if (isPlanetChaseActive && this.latestDerivedView) {
+      const chaseCtx = this.getChaseFrameContext(this.latestDerivedView);
+      if (!this.chaseLocalOffset) {
+        this.chaseLocalOffset = computeIdealChaseLocalOffset(
+          chaseCtx.scPos,
+          chaseCtx.primaryBodyCenter,
+          chaseCtx.primaryBodyRadius,
+          6
+        );
+      }
+
+      const userInteracting =
+        this.isUserOrbiting || nowMs - this.lastUserInteractionMs < 400;
+
+      if (userInteracting) {
+        // Carry user's orbit/zoom smoothly with the moving spacecraft, while preventing planet occlusion
+        if (this.lastChaseScPos) {
+          const delta = chaseCtx.scPos.clone().sub(this.lastChaseScPos);
+          this.controls.target.add(delta);
+          this.camera.position.add(delta);
+        } else {
+          this.controls.target.copy(chaseCtx.scPos);
+        }
+        this.controls.update();
+        controlsUpdated = true;
+        const safeCam = resolvePlanetOcclusion(
+          this.camera.position,
+          chaseCtx.scPos,
+          chaseCtx.occluders,
+          chaseCtx.basis.crossTrack
+        );
+        this.camera.position.copy(safeCam);
+        this.chaseLocalOffset = worldCamToLocalChaseOffset(
+          safeCam,
+          chaseCtx.scPos,
+          chaseCtx.basis
+        );
+      } else {
+        // Ride smoothly in the spacecraft's rotating orbital frame — planet never blocks the view!
+        const desiredCam = localChaseOffsetToWorld(
+          chaseCtx.scPos,
+          chaseCtx.basis,
+          this.chaseLocalOffset
+        );
+        const safeCam = resolvePlanetOcclusion(
+          desiredCam,
+          chaseCtx.scPos,
+          chaseCtx.occluders,
+          chaseCtx.basis.crossTrack
+        );
+        this.controls.target.copy(chaseCtx.scPos);
+        this.camera.position.copy(safeCam);
+      }
+      this.lastChaseScPos = chaseCtx.scPos.clone();
     }
 
-    this.controls.update();
+    if (!controlsUpdated) {
+      this.controls.update();
+    }
     this.orbitLines.updateCameraScale(this.camera, this.viewportHeightPx);
     this.overlays.updateCameraScale(this.camera, this.viewportHeightPx);
     this.maneuverGizmo.updateCameraScale(this.camera, this.viewportHeightPx);
