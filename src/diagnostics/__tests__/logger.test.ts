@@ -5,6 +5,14 @@ import {
   getDiagnosticLogs,
   recordDiagnostic,
 } from '../logger';
+import {
+  clearPerfSnapshots,
+  flushPerfWindow,
+  formatPerfLogText,
+  getPerfSnapshots,
+  recordPerfFrame,
+  recordPerfSample,
+} from '../perfLogger';
 
 describe('Diagnostics Ring-Buffer Logger', () => {
   it('records structured worker crash events and formats readable log output with details and stack', () => {
@@ -27,5 +35,30 @@ describe('Diagnostics Ring-Buffer Logger', () => {
     expect(formatted).toContain('[ERROR] [worker_client] WORKER_CRASHED: Simulated worker failure');
     expect(formatted).toContain('"workerBooted":false');
     expect(formatted).toContain('at numericalWorker.ts:12:5');
+  });
+
+  it('aggregates performance samples per window and formats readable perf logs', () => {
+    clearPerfSnapshots();
+    recordPerfSample('panel.groundTrackCompute', 0.4);
+    recordPerfSample('panel.groundTrackCompute', 0.6);
+    recordPerfFrame(12.5, {
+      physicsModelId: 'keplerian',
+      bodySystemId: 'earth_only',
+      ledgerCount: 2,
+      hasRpoTarget: true,
+      isPlaying: true,
+      proxViewMode: false,
+      groundTrackOpen: true,
+    });
+    const snap = flushPerfWindow();
+    expect(snap).not.toBeNull();
+    expect(getPerfSnapshots().length).toBe(1);
+    expect(snap!.metrics['panel.groundTrackCompute']?.count).toBe(2);
+    expect(snap!.metrics['panel.groundTrackCompute']?.avgMs).toBeCloseTo(0.5, 2);
+
+    const text = formatPerfLogText();
+    expect(text).toContain('TrajectoryStudio Performance Profile Log');
+    expect(text).toContain('burns=2 rpo=yes playing=yes');
+    expect(text).toContain('panel.groundTrackCompute');
   });
 });

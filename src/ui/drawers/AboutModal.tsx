@@ -17,6 +17,7 @@ import {
 import { useTrajectoryStore } from '../../state/store';
 import { getReferenceUrl } from '../../reference/referenceData';
 import { downloadDiagnosticsLog, getDiagnosticLogs } from '../../diagnostics/logger';
+import { downloadPerfLog, getPerfSnapshots } from '../../diagnostics/perfLogger';
 
 /** Easy-to-update author & project metadata displayed in the About dialog */
 export const ABOUT_METADATA = {
@@ -252,7 +253,7 @@ export const AboutModal: React.FC = () => {
                 <strong style={{ color: 'var(--text-primary)' }}>LEO & Lunar Ops:</strong> Ground Stations, NASA DSN Auto, 3D Umbra Shadow & Natural Earth 110m map
               </li>
               <li className="rounded-md border px-2.5 py-1.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-elevated)' }}>
-                <strong style={{ color: 'var(--text-primary)' }}>Curriculum & Presets:</strong> 13 Guided Lessons & 21 Real-World Presets (Artemis I/II/Gateway, Apollo 8/TEI)
+                <strong style={{ color: 'var(--text-primary)' }}>Curriculum & Presets:</strong> 15 Guided Lessons & 26 Real-World Presets (Artemis I–III/Gateway, Apollo 8/11/TEI)
               </li>
             </ul>
           </section>
@@ -292,6 +293,21 @@ export const AboutModal: React.FC = () => {
             <span>Reference Guide ↗</span>
           </a>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="about-download-perf-log"
+              onClick={() => downloadPerfLog()}
+              title="Download performance timing breakdown (.log)"
+              className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-[11px] font-semibold"
+              style={{
+                borderColor: 'var(--border-strong)',
+                background: 'var(--bg-canvas)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Perf ({getPerfSnapshots().length})</span>
+            </button>
             <button
               type="button"
               data-testid="about-download-log"

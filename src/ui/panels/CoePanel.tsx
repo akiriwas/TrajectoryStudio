@@ -11,6 +11,9 @@ export const CoePanel: React.FC = () => {
   const simTimeSec = useTrajectoryStore((s) => s.viewport.simTimeSec);
   const baselineGhost = useTrajectoryStore((s) => s.viewport.editingBaselineGhost);
   const numericalCache = useTrajectoryStore((s) => s.viewport.numericalSegmentCache);
+  const activeStationId = useTrajectoryStore((s) => s.viewport.activeStationId);
+  const activeTargetId = useTrajectoryStore((s) => s.viewport.activeTargetId);
+  const rendezvousLookaheadOrbits = useTrajectoryStore((s) => s.viewport.rendezvousLookaheadOrbits);
   const nuClampedNotice = useTrajectoryStore((s) => s.viewport.nuClampedNotice);
   const beginTransaction = useTrajectoryStore((s) => s.beginTransaction);
   const commitTransaction = useTrajectoryStore((s) => s.commitTransaction);
@@ -18,8 +21,25 @@ export const CoePanel: React.FC = () => {
   const setHoveredElement = useTrajectoryStore((s) => s.setHoveredElement);
 
   const view = useMemo(
-    () => computeDerivedView(doc, simTimeSec, baselineGhost, numericalCache),
-    [doc, simTimeSec, baselineGhost, numericalCache]
+    () =>
+      computeDerivedView(
+        doc,
+        simTimeSec,
+        baselineGhost,
+        numericalCache,
+        activeStationId,
+        activeTargetId,
+        rendezvousLookaheadOrbits
+      ),
+    [
+      doc,
+      simTimeSec,
+      baselineGhost,
+      numericalCache,
+      activeStationId,
+      activeTargetId,
+      rendezvousLookaheadOrbits,
+    ]
   );
 
   const body = getBody(view.activeBodyId);

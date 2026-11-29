@@ -10,7 +10,10 @@ import type {
 import { CELESTIAL_BODIES, DEG_TO_RAD, getBody, RAD_TO_DEG } from '../constants/bodies';
 import { elementsToStateVector, stateVectorToElements } from '../kepler/coe';
 import { propagateUniversal } from '../kepler/universal';
-import { propagateWithLedger } from '../maneuvers/ledger';
+import {
+  propagateWithResolvedSeeds,
+  resolveLedgerSeeds,
+} from '../maneuvers/ledger';
 import {
   propagatePatchedConicsState,
   type PatchedConicsEvaluation,
@@ -97,6 +100,10 @@ export function computeRendezvousAnalysis(params: {
   } = params;
 
   const targetBody = getBody(targetInitial.bodyId);
+  const ledgerSeeds =
+    physicsModelId !== 'patched_conics' && chaserLedger.length > 0
+      ? resolveLedgerSeeds(chaserInitial, chaserLedger, targetBody)
+      : null;
 
   const evalChaser = (t: number): StateVector => {
     if (physicsModelId === 'patched_conics') {
@@ -108,7 +115,10 @@ export function computeRendezvousAnalysis(params: {
         patchedChain
       ).state;
     }
-    return propagateWithLedger(chaserInitial, chaserLedger, t, targetBody).state;
+    if (ledgerSeeds) {
+      return propagateWithResolvedSeeds(ledgerSeeds, t, targetBody.mu).state;
+    }
+    return propagateUniversal(chaserInitial, t - chaserInitial.epochSec, targetBody.mu);
   };
 
   const evalTarget = (t: number): StateVector =>
