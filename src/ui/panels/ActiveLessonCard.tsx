@@ -17,18 +17,13 @@ import {
 } from '../../scenarios/lessons/curriculum';
 import { getBody } from '../../physics/constants/bodies';
 import type { DerivedSimulationView } from '../../state/types';
+import { launchLessonInStore } from '../drawers/LessonsDrawer';
 
 export const ActiveLessonCard: React.FC<{ view: DerivedSimulationView }> = ({ view }) => {
   const doc = useTrajectoryStore((s) => s.doc);
   const completedLessonIds = useTrajectoryStore((s) => s.completedLessonIds);
   const markLessonCompleted = useTrajectoryStore((s) => s.markLessonCompleted);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
-  const setGroundTrackOpen = useTrajectoryStore((s) => s.setGroundTrackOpen);
-  const openRelativeMotionPlot = useTrajectoryStore((s) => s.openRelativeMotionPlot);
-  const applyOverlayPreset = useTrajectoryStore((s) => s.applyOverlayPreset);
-  const setCameraPreset = useTrajectoryStore((s) => s.setCameraPreset);
-  const setTimeWarp = useTrajectoryStore((s) => s.setTimeWarp);
-  const selectNode = useTrajectoryStore((s) => s.selectNode);
   const triggerUiSpotlight = useTrajectoryStore((s) => s.triggerUiSpotlight);
   const clearUiSpotlight = useTrajectoryStore((s) => s.clearUiSpotlight);
 
@@ -87,25 +82,7 @@ export const ActiveLessonCard: React.FC<{ view: DerivedSimulationView }> = ({ vi
 
   const launchNext = () => {
     if (!nextLesson) return;
-    const nextDoc = nextLesson.createDocument();
-    dispatch({ type: 'LOAD_DOCUMENT', doc: nextDoc, resetTime: true });
-    if (nextLesson.workspaceDefaults.openRelativePlot) {
-      openRelativeMotionPlot();
-    } else if (nextLesson.workspaceDefaults.groundTrackOpen !== undefined) {
-      setGroundTrackOpen(nextLesson.workspaceDefaults.groundTrackOpen);
-    }
-    if (nextLesson.workspaceDefaults.overlayPreset) {
-      applyOverlayPreset(nextLesson.workspaceDefaults.overlayPreset);
-    }
-    if (nextLesson.workspaceDefaults.cameraPreset) {
-      setCameraPreset(nextLesson.workspaceDefaults.cameraPreset);
-    }
-    if (nextLesson.workspaceDefaults.recommendedTimeWarp !== undefined) {
-      setTimeWarp(nextLesson.workspaceDefaults.recommendedTimeWarp);
-    }
-    if (nextLesson.workspaceDefaults.selectFirstNode && nextDoc.maneuverLedger.length > 0) {
-      selectNode(nextDoc.maneuverLedger[0]!.id);
-    }
+    launchLessonInStore(nextLesson);
   };
 
   return (

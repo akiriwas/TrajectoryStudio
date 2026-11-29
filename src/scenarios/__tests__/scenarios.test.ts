@@ -108,9 +108,9 @@ describe('M3 Scenario Schema v1, URL Sharing Codec & Startup Precedence', () => 
   });
 });
 
-describe('All 15 Guided Interactive Lessons (Core L1–L7 & Advanced L8–L15) — Start Unsolved & Pass When Physically Solved', () => {
-  it('loads all 15 lessons cleanly in unsolved state', () => {
-    expect(GUIDED_LESSONS.length).toBe(15);
+describe('All 18 Guided Interactive Lessons (L1–L18 across 5 Tracks) — Start Unsolved & Pass When Physically Solved', () => {
+  it('loads all 18 lessons cleanly in unsolved state', () => {
+    expect(GUIDED_LESSONS.length).toBe(18);
     for (const lesson of GUIDED_LESSONS) {
       const doc = lesson.createDocument();
       const view = computeDerivedView(doc, doc.initialState.epochSec, null);
@@ -328,5 +328,54 @@ describe('All 15 Guided Interactive Lessons (Core L1–L7 & Advanced L8–L15) �
     const ev = lesson15.evaluate(view, store.getState().doc, EARTH);
     expect(ev.allPassed).toBe(true);
     expect(view.rendezvous!.closestApproach.distanceMeters).toBeLessThan(500);
+  });
+
+  it('Lesson 16 (De-Orbit Burn) passes with a gentle -150 m/s Retrograde burn from 400 km LEO', () => {
+    const lesson16 = GUIDED_LESSONS[15]!;
+    const doc0 = lesson16.createDocument();
+    const store = createTrajectoryStore(doc0);
+    const nodeId = doc0.maneuverLedger[0]!.id;
+
+    store.getState().dispatch({ type: 'UPDATE_MANEUVER_NODE', id: nodeId, dvVnb: [-150, 0, 0] });
+
+    const view = computeDerivedView(store.getState().doc, 0, null);
+    const ev = lesson16.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+    expect(view.segments[view.segments.length - 1]!.elements.periapsisRadius).toBeLessThan(
+      EARTH.radius
+    );
+  });
+
+  it('Lesson 17 (Oberth Effect & Escape) FAILS with +2,100 m/s at Apoapsis but PASSES at Periapsis!', () => {
+    const lesson17 = GUIDED_LESSONS[16]!;
+
+    // 1. Try burning +2,100 m/s at Apoapsis -> fails to escape!
+    const storeAp = createTrajectoryStore(lesson17.createDocument());
+    storeAp.getState().dispatch({ type: 'ADD_MANEUVER_AT_MARKER', marker: 'apoapsis' });
+    const apNodeId = storeAp.getState().doc.maneuverLedger[0]!.id;
+    storeAp.getState().dispatch({ type: 'UPDATE_MANEUVER_NODE', id: apNodeId, dvVnb: [2100, 0, 0] });
+    const viewAp = computeDerivedView(storeAp.getState().doc, 0, null);
+    expect(lesson17.evaluate(viewAp, storeAp.getState().doc, EARTH).allPassed).toBe(false);
+
+    // 2. Burn exact same +2,100 m/s at Periapsis -> Oberth Effect yields v_inf > 2.5 km/s!
+    const storePe = createTrajectoryStore(lesson17.createDocument());
+    storePe.getState().dispatch({ type: 'ADD_MANEUVER_AT_MARKER', marker: 'periapsis' });
+    const peNodeId = storePe.getState().doc.maneuverLedger[0]!.id;
+    storePe.getState().dispatch({ type: 'UPDATE_MANEUVER_NODE', id: peNodeId, dvVnb: [2100, 0, 0] });
+    const viewPe = computeDerivedView(storePe.getState().doc, 0, null);
+    expect(lesson17.evaluate(viewPe, storePe.getState().doc, EARTH).allPassed).toBe(true);
+  });
+
+  it('Lesson 18 (Radial Burns) passes with a pure +1,000 m/s Radial-Out burn at Periapsis', () => {
+    const lesson18 = GUIDED_LESSONS[17]!;
+    const doc0 = lesson18.createDocument();
+    const store = createTrajectoryStore(doc0);
+    const nodeId = doc0.maneuverLedger[0]!.id;
+
+    store.getState().dispatch({ type: 'UPDATE_MANEUVER_NODE', id: nodeId, dvVnb: [0, 0, 1000] });
+
+    const view = computeDerivedView(store.getState().doc, 0, null);
+    const ev = lesson18.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
   });
 });

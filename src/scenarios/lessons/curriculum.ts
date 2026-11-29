@@ -1,10 +1,31 @@
-import type { CelestialBody } from '../../physics/types';
+import type { BodyId, CelestialBody } from '../../physics/types';
 import type {
   CameraPresetId,
   DerivedSimulationView,
   SimulationDocument,
   UiSpotlightTarget,
 } from '../../state/types';
+
+export type LessonTrackId =
+  | 'fundamentals'
+  | 'maneuvers'
+  | 'mission_ops'
+  | 'rpo'
+  | 'lunar_deep_space';
+
+export interface LessonTrackMeta {
+  readonly id: LessonTrackId;
+  readonly label: string;
+  readonly shortLabel: string;
+}
+
+export const LESSON_TRACKS: readonly LessonTrackMeta[] = [
+  { id: 'fundamentals', label: 'Orbital Fundamentals', shortLabel: 'Fundamentals' },
+  { id: 'maneuvers', label: 'Maneuver Mastery', shortLabel: 'Maneuvers' },
+  { id: 'mission_ops', label: 'Mission Operations', shortLabel: 'Mission Ops' },
+  { id: 'rpo', label: 'Rendezvous & Prox Ops', shortLabel: 'RPO' },
+  { id: 'lunar_deep_space', label: 'Lunar & Deep Space', shortLabel: 'Lunar & Deep' },
+];
 
 export type LessonStep =
   | string
@@ -45,6 +66,7 @@ export interface LessonEvaluation {
 export interface LessonDefinition {
   readonly id: string;
   readonly number: number;
+  readonly track: LessonTrackId;
   readonly title: string;
   readonly difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
   readonly summary: string;
@@ -54,7 +76,11 @@ export interface LessonDefinition {
   readonly workspaceDefaults: {
     readonly groundTrackOpen?: boolean;
     readonly openRelativePlot?: boolean;
+    readonly openProx3D?: boolean;
     readonly overlayPreset?: 'full' | 'minimal';
+    readonly earthShadow?: boolean;
+    readonly activeStationId?: string | null;
+    readonly focusBodyId?: BodyId;
     readonly cameraPreset?: CameraPresetId;
     readonly recommendedTimeWarp?: number;
     readonly selectFirstNode?: boolean;
@@ -79,6 +105,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-1-shape-size',
     number: 1,
+    track: 'fundamentals',
     title: 'Shape & Size (a and e)',
     difficulty: 'Beginner',
     summary: 'Stretch a circular orbit into a target ellipse and observe Kepler’s 2nd Law.',
@@ -170,6 +197,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-2-orientation-3d',
     number: 2,
+    track: 'fundamentals',
     title: 'Tilting & Twisting in 3D (i, Ω, ω)',
     difficulty: 'Beginner',
     summary: 'Master the 3 Euler angles that orient any orbital plane in 3D space.',
@@ -269,6 +297,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-3-circularize',
     number: 3,
+    track: 'fundamentals',
     title: 'Your First Burn: Circularize!',
     difficulty: 'Beginner',
     summary: 'Use a KSP-style Prograde maneuver node at Apoapsis to turn an ellipse into a circle.',
@@ -363,6 +392,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-4-hohmann',
     number: 4,
+    track: 'maneuvers',
     title: 'The Hohmann Transfer (LEO → GEO)',
     difficulty: 'Intermediate',
     summary: 'Chain two sequential burns to transfer efficiently from 400 km LEO to 35,786 km Geostationary Orbit.',
@@ -464,6 +494,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-5-plane-change',
     number: 5,
+    track: 'maneuvers',
     title: 'Why Plane Changes Are Expensive',
     difficulty: 'Intermediate',
     summary: 'Discover why tilting an orbit at Apoapsis costs a fraction of the fuel needed at Periapsis.',
@@ -551,6 +582,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-6-ground-track-geo',
     number: 6,
+    track: 'mission_ops',
     title: 'Ground Tracks: Park Over One Longitude (GEO)',
     difficulty: 'Intermediate',
     summary: 'Watch the 2D Ground Track collapse from a sinusoidal wave into a figure-8 and finally a stationary dot!',
@@ -635,6 +667,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-7-rendezvous',
     number: 7,
+    track: 'rpo',
     title: 'Phasing & Orbital Rendezvous',
     difficulty: 'Intermediate',
     summary: 'Slow down to speed up! Drop into a smaller, faster phasing orbit to catch a moving target spacecraft ahead of you.',
@@ -733,6 +766,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-8-sso-j2',
     number: 8,
+    track: 'mission_ops',
     title: 'Sun-Synchronous Orbit (J₂ Precession)',
     difficulty: 'Advanced',
     summary: 'Harness Earth’s equatorial bulge (J₂) to precess your orbital plane eastward by exactly +0.986°/day (360°/year).',
@@ -838,6 +872,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-9-lunar-gravity-assist',
     number: 9,
+    track: 'lunar_deep_space',
     title: 'Lunar Gravity-Assist Flyby (Patched Conics)',
     difficulty: 'Advanced',
     summary: 'Execute a precision mid-course correction burn to dive into the Moon’s SOI and harness a free lunar slingshot!',
@@ -960,6 +995,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-10-mars-slingshot',
     number: 10,
+    track: 'lunar_deep_space',
     title: 'Interplanetary Slingshot (Earth → Mars)',
     difficulty: 'Advanced',
     summary: 'Spend a tiny deep-space correction burn weeks ahead of arrival to harvest > 2 km/s of free gravity-assist Δv at Mars!',
@@ -1083,6 +1119,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-11-lagrange-stability',
     number: 11,
+    track: 'lunar_deep_space',
     title: 'Lagrange Points & L₄ Trojan Stability (CR3BP)',
     difficulty: 'Advanced',
     summary: 'Discover why the triangular Lagrange points L₄ & L₅ (60° ahead/behind the Moon) form natural gravitational sanctuaries!',
@@ -1183,6 +1220,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-12-leo-drag-reboost',
     number: 12,
+    track: 'mission_ops',
     title: 'Station-Keeping Against Atmospheric Drag (LEO)',
     difficulty: 'Advanced',
     summary: 'Rescue a 225 km Very Low Earth Orbit satellite from imminent atmospheric re-entry by reboosting into a stable LEO altitude!',
@@ -1288,6 +1326,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-13-apollo-tei-home',
     number: 13,
+    track: 'lunar_deep_space',
     title: 'Apollo Trans-Earth Injection: Fly Home from the Moon!',
     difficulty: 'Advanced',
     summary: 'Fire your Service Propulsion System behind the Moon in 111 km Low Lunar Orbit to escape lunar gravity and return safely to Earth!',
@@ -1384,6 +1423,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-14-artemis-3-rpo',
     number: 14,
+    track: 'rpo',
     title: 'Artemis III: Orion → Starship HLS LEO Rendezvous',
     difficulty: 'Advanced',
     summary: 'Undock Orion from Blue Moon (440 km) and execute a 2-burn Hohmann descent & braking maneuver to dock with SpaceX Starship HLS (381 km) at 33° inclination!',
@@ -1532,6 +1572,7 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
   {
     id: 'lesson-15-vbar-hop',
     number: 15,
+    track: 'rpo',
     title: 'Proximity Ops: The Counter-Intuitive V-Bar Hop',
     difficulty: 'Advanced',
     summary: 'Discover why tapping the brakes (Retrograde!) moves you FORWARD toward a space station in the V-Bar / R-Bar relative motion plot!',
@@ -1654,6 +1695,333 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
           targetText: '0.1 – 15.0 m/s',
           currentText: `${view.totalDvMps.toFixed(2)} m/s`,
           passed: view.totalDvMps >= 0.1 && view.totalDvMps <= 15.0,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 16 (Beginner · Fundamentals): Coming Home — The De-Orbit Burn
+  {
+    id: 'lesson-16-deorbit-burn',
+    number: 16,
+    track: 'fundamentals',
+    title: 'Coming Home: The De-Orbit Burn',
+    difficulty: 'Beginner',
+    summary: 'Discover why returning from 7.7 km/s Low Earth Orbit takes a tiny ~150 m/s Retrograde tap instead of canceling all your orbital speed!',
+    steps: [
+      {
+        text: 'You are cruising in a circular 400 km LEO (~7.67 km/s) with a pre-placed "De-Orbit Burn" node ready in the Maneuvers tab.',
+        uiTarget: { testId: 'tab-maneuvers', label: 'Maneuvers Tab', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Fire RETROGRADE (drag Prograde negative to ~−150 m/s) and watch the opposite side of your orbit dip into Earth’s atmosphere (Pe Alt < 0 km)!',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde / Retrograde Slider', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Trigger an atmospheric entry trajectory (Periapsis Alt ≤ 0 km) while spending ≤ 250 m/s Δv—just 2% of your orbital speed!',
+        uiTarget: { testId: 'total-dv-readout', label: 'Total Δv Budget', requireLeftTab: 'maneuvers' },
+      },
+    ],
+    hints: [
+      'You never need to stop completely in space to fall back to Earth—you only need to slow down just enough for the far side of your ellipse to touch the atmosphere!',
+      'Set Prograde to −150 m/s on the De-Orbit Burn node (watch the post-burn curve turn red with a surface Impact marker half an orbit away!).',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      overlayPreset: 'full',
+      cameraPreset: 'polar',
+      recommendedTimeWarp: 100,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      const initial = elementsToStateVector(
+        {
+          semiMajorAxis: EARTH.radius + 400_000,
+          eccentricity: 0,
+          inclination: 28.5 * DEG_TO_RAD,
+          raan: 0,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-16-deorbit-burn',
+          title: 'Lesson 16: Coming Home — The De-Orbit Burn',
+          instructions:
+            'Fire a gentle Retrograde burn from 400 km LEO to drop your Periapsis below 0 km (atmospheric entry) using ≤ 250 m/s Δv!',
+          mode: 'basic',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-16-deorbit-burn',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: initial,
+        maneuverLedger: [
+          {
+            id: 'l16-deorbit-node',
+            burnEpochSec: 120,
+            dvVnb: [0, 0, 0],
+            label: 'De-Orbit Burn',
+          },
+        ],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view, _doc, body) {
+      const finalCoe = getFinalElements(view);
+      const peAltKm = (finalCoe.periapsisRadius - body.radius) / 1000;
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'reentry',
+          label: 'Atmospheric Entry Corridor',
+          targetText: 'Pe Alt ≤ 0 km',
+          currentText: `${Math.round(peAltKm)} km`,
+          passed: peAltKm <= 0,
+        },
+        {
+          id: 'dv',
+          label: 'Fuel-Efficient De-Orbit Budget',
+          targetText: '≤ 250 m/s',
+          currentText: `${view.totalDvMps.toFixed(0)} m/s`,
+          passed: view.totalDvMps > 50 && view.totalDvMps <= 250,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 17 (Intermediate · Maneuvers): Escape Velocity & The Oberth Effect
+  {
+    id: 'lesson-17-oberth-escape',
+    number: 17,
+    track: 'maneuvers',
+    title: 'Escape Velocity & The Oberth Effect',
+    difficulty: 'Intermediate',
+    summary: 'Prove why burning deep in Earth’s gravity well at Periapsis catapults you into hyperbolic escape with massive v∞—while the exact same burn at Apoapsis fails to escape!',
+    steps: [
+      {
+        text: 'Try placing a burn at Apoapsis ("+ Ap") and firing +2,100 m/s Prograde—notice you stay trapped in a closed ellipse (e < 1)!',
+        uiTarget: { testId: 'add-node-apoapsis', label: '+ Ap Burn Button', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Now delete that burn and place a burn at Periapsis ("+ Pe"), where your orbital speed is nearly 3× faster (~9.36 km/s)!',
+        uiTarget: { testId: 'add-node-periapsis', label: '+ Pe Burn Button', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Fire Prograde at Periapsis to achieve Hyperbolic Escape (e > 1.0) with Excess Speed v∞ ≥ 2.50 km/s using ≤ 2,300 m/s Δv!',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde Δv Slider', requireLeftTab: 'maneuvers' },
+      },
+    ],
+    hints: [
+      'Because kinetic energy scales with speed squared (Δε ≈ v·Δv), every m/s of propellant burned at high-speed Periapsis yields ~2.75× more orbital energy than at slow Apoapsis—the Oberth Effect!',
+      'Click "+ Pe" and dial Prograde to ~+2,100 m/s: you smash straight past escape velocity with v∞ ≈ 3.45 km/s!',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      overlayPreset: 'full',
+      cameraPreset: 'polar',
+      recommendedTimeWarp: 200,
+    },
+    createDocument() {
+      const rp = EARTH.radius + 300_000;
+      const ra = EARTH.radius + 12_000_000;
+      const a = 0.5 * (rp + ra);
+      const e = (ra - rp) / (ra + rp);
+      const initial = elementsToStateVector(
+        {
+          semiMajorAxis: a,
+          eccentricity: e,
+          inclination: 10 * DEG_TO_RAD,
+          raan: 0,
+          argPeriapsis: 0,
+          trueAnomaly: 150 * DEG_TO_RAD,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-17-oberth-escape',
+          title: 'Lesson 17: Escape Velocity & The Oberth Effect',
+          instructions:
+            'Harness the Oberth Effect! Achieve hyperbolic Earth escape (e > 1, v∞ ≥ 2.50 km/s) within a strict ≤ 2,300 m/s Δv budget—impossible at Apoapsis, effortless at Periapsis!',
+          mode: 'basic',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-17-oberth-escape',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: initial,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view) {
+      const finalCoe = getFinalElements(view);
+      const isHyperbolic = finalCoe.eccentricity > 1.0 && finalCoe.specificEnergy > 0;
+      const vInfKms = isHyperbolic ? Math.sqrt(2 * finalCoe.specificEnergy) / 1000 : 0;
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'escape',
+          label: 'Hyperbolic Escape (e > 1)',
+          targetText: 'e > 1.00',
+          currentText: finalCoe.eccentricity.toFixed(3),
+          passed: isHyperbolic,
+        },
+        {
+          id: 'vinf',
+          label: 'Hyperbolic Excess Speed (v∞)',
+          targetText: '≥ 2.50 km/s',
+          currentText: `${vInfKms.toFixed(2)} km/s`,
+          passed: vInfKms >= 2.5,
+        },
+        {
+          id: 'dv',
+          label: 'Oberth Δv Budget',
+          targetText: '≤ 2,300 m/s',
+          currentText: `${view.totalDvMps.toFixed(0)} m/s`,
+          passed: view.totalDvMps > 500 && view.totalDvMps <= 2300,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 18 (Intermediate · Maneuvers): Radial Burns — Twisting an Orbit Without Changing Size
+  {
+    id: 'lesson-18-radial-twist',
+    number: 18,
+    track: 'maneuvers',
+    title: 'Radial Burns: Twisting an Orbit in Place',
+    difficulty: 'Intermediate',
+    summary: 'Master the cyan Radial-Out / Radial-In VNB handles to pinwheel an ellipse’s orientation (ω) onto a target orbit while keeping its Semi-Major Axis almost unchanged!',
+    steps: [
+      {
+        text: 'Your elliptical orbit (ω = 60°) has nearly the same size as the violet target orbit (ω = 36°), just rotated 24° inside the same plane!',
+        uiTarget: { testId: 'tab-maneuvers', label: 'Maneuvers Tab', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Select the pre-placed "Radial Twist Burn" at Periapsis and drag the cyan Radial Out slider (+b̂) upward (~+1,000 m/s) while keeping Prograde & Normal near zero!',
+        uiTarget: { testId: 'slider-mn-radial', label: 'Radial Out / In Slider', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Watch the entire ellipse pinwheel clockwise until Argument of Periapsis (ω) matches 36° ± 4° and Semi-Major Axis stays near 12,400 km!',
+        uiTarget: { testId: 'comparison-deltas', label: 'Post-Burn Orbit Deltas', requireRightTab: 'intuition' },
+      },
+    ],
+    hints: [
+      'Because Radial Out (+b̂) fires strictly perpendicular to your velocity vector at Periapsis, it rotates the eccentricity vector (ω) without drastically inflating or shrinking your orbital period!',
+      'Keep Prograde = 0 and Normal = 0, and set Radial Out to +1,000 m/s on the pre-placed node!',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      overlayPreset: 'full',
+      cameraPreset: 'polar',
+      recommendedTimeWarp: 200,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      const initial = elementsToStateVector(
+        {
+          semiMajorAxis: 12_000_000,
+          eccentricity: 0.35,
+          inclination: 15 * DEG_TO_RAD,
+          raan: 20 * DEG_TO_RAD,
+          argPeriapsis: 60 * DEG_TO_RAD,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      // Exact resulting orbit after a pure +1,000 m/s Radial-Out burn at Periapsis!
+      const burnEpoch = 60;
+      const preBurn = propagateUniversal(initial, burnEpoch, EARTH.mu);
+      const targetState = applyImpulsiveBurn(preBurn, [0, 0, 1000]);
+
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-18-radial-twist',
+          title: 'Lesson 18: Radial Burns — Twisting an Orbit in Place',
+          instructions:
+            'Use the cyan Radial Out / In VNB axis (keep Prograde & Normal near 0!) to pinwheel your ellipse’s Argument of Periapsis (ω) onto the violet target orbit!',
+          mode: 'basic',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-18-radial-twist',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: initial,
+        maneuverLedger: [
+          {
+            id: 'l18-radial-node',
+            burnEpochSec: burnEpoch,
+            dvVnb: [0, 0, 0],
+            label: 'Radial Twist Burn',
+          },
+        ],
+        pinnedGhosts: [],
+        targetGhost: {
+          id: 'l18-target',
+          label: 'Target Rotated Orbit (ω ≈ 36°)',
+          state: targetState,
+          physicsModelId: 'keplerian',
+          color: '#a78bfa',
+        },
+        editorNominalAngles: { raan: 20 * DEG_TO_RAD, argPeriapsis: 60 * DEG_TO_RAD },
+      };
+    },
+    evaluate(view, doc) {
+      const finalCoe = getFinalElements(view);
+      const omegaDeg = ((finalCoe.argPeriapsis * RAD_TO_DEG) % 360 + 360) % 360;
+      const aKm = finalCoe.semiMajorAxis / 1000;
+      const firstNode = doc.maneuverLedger[0];
+      const pureRadial =
+        firstNode !== undefined &&
+        Math.abs(firstNode.dvVnb[0]) <= 150 &&
+        Math.abs(firstNode.dvVnb[1]) <= 60 &&
+        Math.abs(firstNode.dvVnb[2]) >= 400;
+
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'argp',
+          label: 'Argument of Periapsis (ω)',
+          targetText: '36.3° ± 4.5°',
+          currentText: `${omegaDeg.toFixed(1)}°`,
+          passed: angleDiffDeg(omegaDeg, 36.3) <= 4.5,
+        },
+        {
+          id: 'size',
+          label: 'Preserve Orbit Size (a)',
+          targetText: '12,400 ± 700 km',
+          currentText: `${Math.round(aKm).toLocaleString()} km`,
+          passed: Math.abs(aKm - 12_400) <= 700,
+        },
+        {
+          id: 'radial',
+          label: 'Pure Radial Burn Technique',
+          targetText: '|Pro| ≤ 150 · |Rad| ≥ 400 m/s',
+          currentText: firstNode
+            ? `Pro ${Math.round(firstNode.dvVnb[0])} · Rad ${Math.round(firstNode.dvVnb[2])} m/s`
+            : 'No burn',
+          passed: pureRadial,
         },
       ];
       return { criteria, allPassed: criteria.every((c) => c.passed) };

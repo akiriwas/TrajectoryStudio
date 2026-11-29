@@ -1423,7 +1423,13 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
       },
 
       setActiveDrawer(drawer) {
-        set((s) => ({ viewport: { ...s.viewport, activeDrawer: drawer } }));
+        set((s) => ({
+          viewport: {
+            ...s.viewport,
+            activeDrawer: drawer,
+            activeUiSpotlight: drawer !== 'none' ? null : s.viewport.activeUiSpotlight,
+          },
+        }));
       },
 
       setNumericalCache(cacheKey, segment) {

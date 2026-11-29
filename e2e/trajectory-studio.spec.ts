@@ -596,6 +596,23 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
     await page.waitForTimeout(250);
     await page.screenshot({ path: 'test-results/sprint0-show-me-beacon.png' });
 
+    // 3. Sprint 1: Open Lessons Drawer, filter by Fundamentals track, launch & solve Lesson 16 (De-Orbit Burn)!
+    await page.getByTestId('btn-lessons').click();
+    await expect(page.getByTestId('track-filter-fundamentals')).toBeVisible();
+    await page.getByTestId('track-filter-fundamentals').click();
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: 'test-results/sprint1-lessons-tracks.png' });
+    await expect(page.getByTestId('launch-lesson-16-deorbit-burn')).toBeVisible();
+    await expect(page.getByTestId('launch-lesson-4-hohmann')).toBeHidden();
+
+    await page.getByTestId('launch-lesson-16-deorbit-burn').click();
+    await expect(page.getByTestId('active-lesson-card')).toContainText('De-Orbit Burn');
+    const deorbitPro = page.getByLabel('Prograde numeric value (m/s)');
+    await deorbitPro.click();
+    await deorbitPro.fill('-150');
+    await deorbitPro.press('Enter');
+    await expect(page.getByTestId('lesson-complete-banner')).toBeVisible();
+
     expect(consoleErrors).toEqual([]);
   });
 });
