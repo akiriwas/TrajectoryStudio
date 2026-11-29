@@ -2027,6 +2027,395 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
       return { criteria, allPassed: criteria.every((c) => c.passed) };
     },
   },
+
+  // Lesson 19 (Intermediate · Maneuvers): Real-World GTO -> GEO Combined Burn Trick
+  {
+    id: 'lesson-19-gto-combined-burn',
+    number: 19,
+    track: 'maneuvers',
+    title: 'Real-World GTO → GEO: The Combined Burn Trick',
+    difficulty: 'Intermediate',
+    summary: 'Launching from Cape Canaveral (28.5°) to equatorial GEO? Combine circularization and inclination removal into ONE diagonal burn at Apoapsis to save over 400 m/s of fuel!',
+    steps: [
+      {
+        text: 'You are in a Cape Canaveral 28.5° GTO (200 × 35,786 km) with a pre-placed "Apogee Kick (AKM)" node right at Apoapsis (on the equator!).',
+        uiTarget: { testId: 'tab-maneuvers', label: 'Maneuvers Tab', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Notice separate circularization (~1,478 m/s) + plane change (~786–1,514 m/s) exceeds your 1,920 m/s budget—instead, combine BOTH into the single Apoapsis node!',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde Δv (~+1,105 m/s)', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Dial Prograde (~+1,105 m/s) AND Normal (~+1,467 m/s) together on the same burn to reach circular equatorial GEO (i ≤ 1.5°, e ≤ 0.03) under 1,920 m/s Δv!',
+        uiTarget: { testId: 'slider-mn-normal', label: 'Normal Δv (~+1,467 m/s)', requireLeftTab: 'maneuvers' },
+      },
+    ],
+    hints: [
+      'Because vector addition obeys the triangle inequality (√(Δv₁² + Δv₂²) < Δv₁ + Δv₂), firing diagonally at Apoapsis saves 427–1,155 m/s over two separate burns!',
+      'Set Prograde ≈ +1,105 m/s and Normal ≈ +1,467 m/s on the single Apogee Kick node—total Δv drops to ~1,837 m/s!',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      overlayPreset: 'full',
+      cameraPreset: 'equatorial',
+      recommendedTimeWarp: 1000,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      const rp = EARTH.radius + 200_000;
+      const ra = EARTH.radius + 35_786_000;
+      const a = 0.5 * (rp + ra);
+      const e = (ra - rp) / (ra + rp);
+      const periodSec = 2 * Math.PI * Math.sqrt((a ** 3) / EARTH.mu);
+      // Start at Periapsis (AN on equator, omega = 0) so Apoapsis lies directly on the Descending Node!
+      const initial = elementsToStateVector(
+        {
+          semiMajorAxis: a,
+          eccentricity: e,
+          inclination: 28.5 * DEG_TO_RAD,
+          raan: 0,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      const targetGeo = elementsToStateVector(
+        {
+          semiMajorAxis: ra,
+          eccentricity: 0,
+          inclination: 0,
+          raan: 0,
+          argPeriapsis: 0,
+          trueAnomaly: Math.PI,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-19-gto-combined-burn',
+          title: 'Lesson 19: Real-World GTO → GEO Combined Burn',
+          instructions:
+            'Combine circularization + 28.5° inclination removal into ONE diagonal burn at Apoapsis to reach equatorial GEO within ≤ 1,920 m/s Δv!',
+          mode: 'basic',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-19-gto-combined-burn',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: initial,
+        maneuverLedger: [
+          {
+            id: 'l19-akm-node',
+            burnEpochSec: periodSec / 2,
+            dvVnb: [0, 0, 0],
+            label: 'Apogee Kick (AKM)',
+          },
+        ],
+        pinnedGhosts: [],
+        targetGhost: {
+          id: 'l19-geo-target',
+          label: 'Equatorial GEO Target (35,786 km)',
+          state: targetGeo,
+          physicsModelId: 'keplerian',
+          color: '#a78bfa',
+        },
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view) {
+      const finalCoe = getFinalElements(view);
+      const aKm = finalCoe.semiMajorAxis / 1000;
+      const incDeg = finalCoe.inclination * RAD_TO_DEG;
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'geo_a',
+          label: 'Geostationary Size (a)',
+          targetText: '42,164 ± 750 km',
+          currentText: `${Math.round(aKm).toLocaleString()} km`,
+          passed: Math.abs(aKm - 42_164) <= 750,
+        },
+        {
+          id: 'geo_e',
+          label: 'Circularize Orbit (e)',
+          targetText: '< 0.030',
+          currentText: finalCoe.eccentricity.toFixed(3),
+          passed: finalCoe.eccentricity < 0.03,
+        },
+        {
+          id: 'geo_i',
+          label: 'Equatorial Plane (i)',
+          targetText: '≤ 1.5°',
+          currentText: `${incDeg.toFixed(1)}°`,
+          passed: incDeg <= 1.5,
+        },
+        {
+          id: 'dv',
+          label: 'Combined-Burn Δv Budget',
+          targetText: '≤ 1,920 m/s',
+          currentText: `${view.totalDvMps.toFixed(0)} m/s`,
+          passed: view.totalDvMps > 1200 && view.totalDvMps <= 1920,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 20 (Advanced · Maneuvers): Beating Hohmann — The Bi-Elliptic Transfer
+  {
+    id: 'lesson-20-bielliptic-transfer',
+    number: 20,
+    track: 'maneuvers',
+    title: 'Beating Hohmann: The Bi-Elliptic Transfer',
+    difficulty: 'Advanced',
+    summary: 'For huge orbit ratios (r₂ / r₁ > 11.94), flying WAY past your destination and braking back down in 3 burns actually costs LESS fuel than a 2-burn Hohmann transfer!',
+    steps: [
+      {
+        text: 'Your target ring sits at r₂ = 16 × r₁ (106,850 km radius). A standard 2-burn Hohmann transfer costs 4,143 m/s—EXCEEDING your strict 4,125 m/s Δv budget!',
+        uiTarget: { testId: 'total-dv-readout', label: 'Total Δv Budget (≤ 4,125 m/s)', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'On Burn #1 ("Bi-Elliptic Boost"), fire Prograde (~+3,081 m/s) to overshoot WAY past the target out to an intermediate Apoapsis near ~300,000 km!',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde Δv Slider', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Chain Burn #2 at that distant Apoapsis ("+ Ap", ~+594 m/s Prograde) to lift Periapsis onto the 106,850 km target ring, then chain Burn #3 at Periapsis ("+ Pe", ~−415 m/s Retrograde) to circularize under 4,125 m/s!',
+        uiTarget: { testId: 'add-node-apoapsis', label: 'Chain Burn #2 (+ Ap) & #3 (+ Pe)', requireLeftTab: 'maneuvers' },
+      },
+    ],
+    hints: [
+      'Why does overshooting save fuel? At 300,000 km Apoapsis your spacecraft creeps at just 240 m/s—raising Periapsis from 6,678 km to 106,850 km out there costs only ~594 m/s!',
+      'Exact 3-burn recipe: Burn #1 Prograde = +3,081 m/s → click "+ Ap", Burn #2 Prograde = +594 m/s → click "+ Pe", Burn #3 Prograde = −415 m/s (Total ≈ 4,090 m/s, beating Hohmann by 53 m/s!).',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      overlayPreset: 'minimal',
+      cameraPreset: 'polar',
+      recommendedTimeWarp: 5000,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      const r1 = EARTH.radius + 300_000; // 6,678.137 km
+      const r2 = r1 * 16; // 106,850.19 km (ratio = 16 > 11.94!)
+      const initial = elementsToStateVector(
+        {
+          semiMajorAxis: r1,
+          eccentricity: 0,
+          inclination: 0,
+          raan: 0,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      const targetHigh = elementsToStateVector(
+        {
+          semiMajorAxis: r2,
+          eccentricity: 0,
+          inclination: 0,
+          raan: 0,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-20-bielliptic-transfer',
+          title: 'Lesson 20: Beating Hohmann — The Bi-Elliptic Transfer',
+          instructions:
+            'Transfer from 300 km LEO to r₂ = 16×r₁ (106,850 km) in ≥ 3 burns using ≤ 4,125 m/s Δv—beating the 4,143 m/s 2-burn Hohmann minimum!',
+          mode: 'advanced',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-20-bielliptic-transfer',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: initial,
+        maneuverLedger: [
+          {
+            id: 'l20-boost-1',
+            burnEpochSec: 100,
+            dvVnb: [0, 0, 0],
+            label: 'Bi-Elliptic Boost #1',
+          },
+        ],
+        pinnedGhosts: [],
+        targetGhost: {
+          id: 'l20-high-target',
+          label: 'Target High Orbit (r₂ = 16×r₁)',
+          state: targetHigh,
+          physicsModelId: 'keplerian',
+          color: '#a78bfa',
+        },
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view) {
+      const finalCoe = getFinalElements(view);
+      const aKm = finalCoe.semiMajorAxis / 1000;
+      const targetAKm = ((EARTH.radius + 300_000) * 16) / 1000; // ~106,850 km
+      const activeBurns = view.evaluatedNodes.filter(
+        (n) => n.status === 'active' && n.dvMagnitude > 50
+      ).length;
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'target_a',
+          label: 'Final Orbit Size (a)',
+          targetText: `${Math.round(targetAKm).toLocaleString()} ± 3,500 km`,
+          currentText: Number.isFinite(aKm) ? `${Math.round(aKm).toLocaleString()} km` : '∞',
+          passed: Number.isFinite(aKm) && Math.abs(aKm - targetAKm) <= 3500,
+        },
+        {
+          id: 'target_e',
+          label: 'Circularize Target (e)',
+          targetText: '< 0.045',
+          currentText: finalCoe.eccentricity.toFixed(3),
+          passed: finalCoe.eccentricity < 0.045,
+        },
+        {
+          id: 'burns',
+          label: '3-Burn Bi-Elliptic Profile',
+          targetText: '≥ 3 Burns',
+          currentText: `${activeBurns} burn(s)`,
+          passed: activeBurns >= 3,
+        },
+        {
+          id: 'beat_hohmann',
+          label: 'Beat Hohmann (4,143 m/s)',
+          targetText: '≤ 4,125 m/s',
+          currentText: `${view.totalDvMps.toFixed(0)} m/s`,
+          passed: view.totalDvMps > 3500 && view.totalDvMps <= 4125,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 21 (Intermediate · Mission Ops): The Molniya Orbit — Hanging Over the Arctic
+  {
+    id: 'lesson-21-molniya-arctic',
+    number: 21,
+    track: 'mission_ops',
+    title: 'The Molniya Orbit: Hanging Over the Arctic',
+    difficulty: 'Intermediate',
+    summary: 'Design an iconic Russian Molniya telecom orbit using a 12-hour period, high eccentricity, ω = 270°, and the 63.4° critical inclination where J₂ apsidal drift freezes to zero!',
+    steps: [
+      {
+        text: 'Watch the 2D Ground Track below as you set Semi-Major Axis (a) to ~26,562 km (12-hour period) and stretch Eccentricity (e) to ~0.72 so your satellite lingers slowly at Apoapsis!',
+        uiTarget: { testId: 'slider-coe-a', label: 'Semi-Major Axis (a → 26,562 km)', requireLeftTab: 'coe' },
+      },
+      {
+        text: 'Spin Argument of Periapsis (ω) to 270° so Periapsis dives over Antarctica and Apoapsis hangs high over the Northern Hemisphere / Arctic!',
+        uiTarget: { testId: 'slider-coe-argp', label: 'Arg. of Periapsis (ω → 270°)', requireLeftTab: 'coe' },
+      },
+      {
+        text: 'Tune Inclination (i) to the magic 63.4° critical inclination until J₂ Apsidal Drift (ω̇) freezes near 0.00 °/day so Apoapsis never drifts south!',
+        uiTarget: { testId: 'j2-precession-card', label: 'J₂ Apsidal Drift (ω̇ → 0)', requireRightTab: 'intuition' },
+      },
+    ],
+    hints: [
+      'Under Earth’s J₂ bulge, apsidal drift ω̇ is proportional to (5·cos²(i) − 1). Setting 5·cos²(i) = 1 solves to i = arccos(1/√5) = 63.43°—the famous Critical Inclination!',
+      'Set a = 26,562 km, e = 0.72, i = 63.4°, and ω = 270°—then look at the double-lobed northern hover on the 2D Ground Track!',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: true,
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 5000,
+    },
+    createDocument() {
+      const initial = elementsToStateVector(
+        {
+          semiMajorAxis: 20_000_000,
+          eccentricity: 0.25,
+          inclination: 42 * DEG_TO_RAD,
+          raan: 30 * DEG_TO_RAD,
+          argPeriapsis: 90 * DEG_TO_RAD,
+          trueAnomaly: 180 * DEG_TO_RAD,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-21-molniya-arctic',
+          title: 'Lesson 21: The Molniya Orbit (63.4° Critical Inclination)',
+          instructions:
+            'Design a 12-hour Molniya orbit hovering over the Northern Hemisphere with frozen J₂ apsidal drift (|ω̇| ≤ 0.08 °/day)!',
+          mode: 'advanced',
+          locks: ['body.switch', 'physics.switch', 'maneuvers.all'],
+          activeLessonId: 'lesson-21-molniya-arctic',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'j2_rk45',
+        initialState: initial,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 30 * DEG_TO_RAD, argPeriapsis: 90 * DEG_TO_RAD },
+      };
+    },
+    evaluate(view, _doc, body) {
+      const coe = view.elements;
+      const periodHrs = (coe.periodSec ?? 0) / 3600;
+      const omegaDeg = ((coe.argPeriapsis * RAD_TO_DEG) % 360 + 360) % 360;
+      const peAltKm = (coe.periapsisRadius - body.radius) / 1000;
+      const argpDot = view.j2Rates?.argpDotDegPerDay ?? Number.NaN;
+
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'period',
+          label: '12-Hour Repeating Period',
+          targetText: '11.7 – 12.2 h',
+          currentText: `${periodHrs.toFixed(2)} h`,
+          passed: periodHrs >= 11.7 && periodHrs <= 12.2,
+        },
+        {
+          id: 'ecc',
+          label: 'High-Dwell Ellipse (Safe Pe)',
+          targetText: 'e ≥ 0.65 · Pe ≥ 300 km',
+          currentText: `e=${coe.eccentricity.toFixed(2)} · Pe ${Math.round(peAltKm)} km`,
+          passed: coe.eccentricity >= 0.65 && peAltKm >= 300,
+        },
+        {
+          id: 'north',
+          label: 'Northern Apogee (ω)',
+          targetText: '270° ± 8°',
+          currentText: `${omegaDeg.toFixed(1)}°`,
+          passed: angleDiffDeg(omegaDeg, 270) <= 8,
+        },
+        {
+          id: 'frozen',
+          label: 'Frozen Apsidal Drift (ω̇)',
+          targetText: '|ω̇| ≤ 0.08 °/day',
+          currentText: Number.isFinite(argpDot)
+            ? `${argpDot >= 0 ? '+' : ''}${argpDot.toFixed(3)} °/day`
+            : '—',
+          passed: Number.isFinite(argpDot) && Math.abs(argpDot) <= 0.08,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
 ];
 
 export function getLessonById(id: string | undefined): LessonDefinition | undefined {
