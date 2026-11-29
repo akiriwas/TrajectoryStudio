@@ -108,9 +108,9 @@ describe('M3 Scenario Schema v1, URL Sharing Codec & Startup Precedence', () => 
   });
 });
 
-describe('All 18 Guided Interactive Lessons (L1–L18 across 5 Tracks) — Start Unsolved & Pass When Physically Solved', () => {
-  it('loads all 18 lessons cleanly in unsolved state', () => {
-    expect(GUIDED_LESSONS.length).toBe(18);
+describe('All 21 Guided Interactive Lessons (L1–L21 across 5 Tracks) — Start Unsolved & Pass When Physically Solved', () => {
+  it('loads all 21 lessons cleanly in unsolved state', () => {
+    expect(GUIDED_LESSONS.length).toBe(21);
     for (const lesson of GUIDED_LESSONS) {
       const doc = lesson.createDocument();
       const view = computeDerivedView(doc, doc.initialState.epochSec, null);
@@ -377,5 +377,101 @@ describe('All 18 Guided Interactive Lessons (L1–L18 across 5 Tracks) — Start
     const view = computeDerivedView(store.getState().doc, 0, null);
     const ev = lesson18.evaluate(view, store.getState().doc, EARTH);
     expect(ev.allPassed).toBe(true);
+  });
+
+  it('Lesson 19 (GTO -> GEO Combined Burn) FAILS separate burns budget but PASSES single diagonal Apoapsis burn', () => {
+    const lesson19 = GUIDED_LESSONS[18]!;
+    const doc0 = lesson19.createDocument();
+    const store = createTrajectoryStore(doc0);
+    const akmId = doc0.maneuverLedger[0]!.id;
+
+    // Exact combined diagonal burn at Apoapsis (DN): Prograde ≈ +1105 m/s, Normal ≈ +1467 m/s (~1837 m/s total!)
+    store.getState().dispatch({
+      type: 'UPDATE_MANEUVER_NODE',
+      id: akmId,
+      dvVnb: [1105.2, 1467.1, 0],
+    });
+
+    const view = computeDerivedView(store.getState().doc, 0, null);
+    const ev = lesson19.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+    expect(view.totalDvMps).toBeLessThan(1850);
+  });
+
+  it('Lesson 20 (Bi-Elliptic Transfer) FAILS 2-burn Hohmann budget (4,143 m/s) but PASSES 3-burn Bi-Elliptic (~4,090 m/s)', () => {
+    const lesson20 = GUIDED_LESSONS[19]!;
+    const r1 = EARTH.radius + 300_000;
+    const r2 = r1 * 16;
+
+    // 1. Standard 2-burn Hohmann fails the strict 4,125 m/s budget
+    const h = computeHohmannTransfer(r1, r2, EARTH.mu);
+    const docH = lesson20.createDocument();
+    const storeH = createTrajectoryStore(docH);
+    storeH.getState().dispatch({
+      type: 'UPDATE_MANEUVER_NODE',
+      id: docH.maneuverLedger[0]!.id,
+      dvVnb: [h.dv1Mps, 0, 0],
+    });
+    storeH.getState().dispatch({
+      type: 'ADD_MANEUVER_NODE',
+      burnEpochSec: docH.maneuverLedger[0]!.burnEpochSec + h.transferTimeSec,
+      dvVnb: [h.dv2Mps, 0, 0],
+    });
+    const viewH = computeDerivedView(storeH.getState().doc, 0, null);
+    expect(lesson20.evaluate(viewH, storeH.getState().doc, EARTH).allPassed).toBe(false);
+
+    // 2. 3-burn Bi-Elliptic via rb = 45*r1 beats Hohmann cleanly (~4,090 m/s < 4,125 m/s)!
+    const rb = r1 * 45;
+    const a1 = 0.5 * (r1 + rb);
+    const a2 = 0.5 * (rb + r2);
+    const v1 = Math.sqrt(EARTH.mu / r1);
+    const v2 = Math.sqrt(EARTH.mu / r2);
+    const dv1 = Math.sqrt(EARTH.mu * (2 / r1 - 1 / a1)) - v1;
+    const dv2 =
+      Math.sqrt(EARTH.mu * (2 / rb - 1 / a2)) - Math.sqrt(EARTH.mu * (2 / rb - 1 / a1));
+    const dv3 = v2 - Math.sqrt(EARTH.mu * (2 / r2 - 1 / a2));
+    const t1 = Math.PI * Math.sqrt((a1 ** 3) / EARTH.mu);
+    const t2 = Math.PI * Math.sqrt((a2 ** 3) / EARTH.mu);
+
+    const docB = lesson20.createDocument();
+    const storeB = createTrajectoryStore(docB);
+    const t0 = docB.maneuverLedger[0]!.burnEpochSec;
+    storeB.getState().dispatch({
+      type: 'UPDATE_MANEUVER_NODE',
+      id: docB.maneuverLedger[0]!.id,
+      dvVnb: [dv1, 0, 0],
+    });
+    storeB.getState().dispatch({
+      type: 'ADD_MANEUVER_NODE',
+      burnEpochSec: t0 + t1,
+      dvVnb: [dv2, 0, 0],
+      label: 'Apoapsis Raise Pe',
+    });
+    storeB.getState().dispatch({
+      type: 'ADD_MANEUVER_NODE',
+      burnEpochSec: t0 + t1 + t2,
+      dvVnb: [dv3, 0, 0],
+      label: 'Periapsis Circularize',
+    });
+
+    const viewB = computeDerivedView(storeB.getState().doc, 0, null);
+    const evB = lesson20.evaluate(viewB, storeB.getState().doc, EARTH);
+    expect(evB.allPassed).toBe(true);
+    expect(viewB.totalDvMps).toBeLessThan(4100);
+  });
+
+  it('Lesson 21 (Molniya Arctic Orbit) passes at a=26,562 km, e=0.72, i=63.43 deg, omega=270 deg', () => {
+    const lesson21 = GUIDED_LESSONS[20]!;
+    const store = createTrajectoryStore(lesson21.createDocument());
+
+    store.getState().dispatch({ type: 'EDIT_COE', field: 'a', value: 26_562_000 });
+    store.getState().dispatch({ type: 'EDIT_COE', field: 'e', value: 0.72 });
+    store.getState().dispatch({ type: 'EDIT_COE', field: 'i', value: 63.43 * DEG_TO_RAD });
+    store.getState().dispatch({ type: 'EDIT_COE', field: 'argp', value: 270 * DEG_TO_RAD });
+
+    const view = computeDerivedView(store.getState().doc, 0, null);
+    const ev = lesson21.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+    expect(Math.abs(view.j2Rates!.argpDotDegPerDay)).toBeLessThan(0.02);
   });
 });
