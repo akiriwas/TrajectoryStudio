@@ -110,23 +110,44 @@ When a node is selected, its 6 orthogonal **VNB (KSP)** handles appear in 3D spa
 
 ## 6. Guided Lessons, Educator Builder & Stateless Sharing
 
-### Guided Interactive Lessons (`Lessons` Button)
-TrajectoryStudio includes **15 progressive, hands-on lessons** (7 Core Beginner/Intermediate + 8 Advanced Mode challenges) with live tolerance validation, progressive hints, and local progress persistence:
-1. **Shape & Size ($a, e$)** — Stretch a circle into a target ellipse.
-2. **Tilting & Twisting in 3D ($i, \Omega, \omega$)** — Orient an orbital plane in 3D space.
-3. **Your First Burn: Circularize!** — Use a Prograde maneuver node at Apoapsis.
-4. **The Hohmann Transfer (LEO $\rightarrow$ GEO)** — Chain two Prograde burns within a $\Delta v$ budget.
-5. **Why Plane Changes Are Expensive** — Compare Periapsis vs. Apoapsis Normal burns.
-6. **Ground Tracks: Park Over One Longitude (GEO)** — Collapse a sinusoidal ground track into a figure-8 and then a stationary dot.
-7. **Phasing & Orbital Rendezvous** — Burn Retrograde to drop into a faster phasing orbit and intercept a **live moving target spacecraft**.
-8. **Sun-Synchronous Orbit ($J_2$ Precession)** *(Advanced)* — Tilt a 700 km LEO retrograde under numerical $J_2$ RK45 gravity until nodal drift $\dot{\Omega}$ hits $+0.986^\circ/\text{day}$ ($360^\circ/\text{year}$).
-9. **Lunar Gravity-Assist Flyby (Patched Conics)** *(Advanced)* — Tune a mid-course correction burn in Earth–Moon space to dive into the Moon's SOI for a $\ge 40^\circ$ hyperbolic slingshot.
-10. **Interplanetary Slingshot (Earth $\rightarrow$ Mars)** *(Advanced)* — Use a tiny deep-space correction burn ($\le 150\text{ m/s}$) in Heliocentric Ecliptic J2000 to harvest $\ge 1.80\text{ km/s}$ of free gravity-assist $\Delta v$ at Mars.
-11. **Lagrange Points & $L_4$ Trojan Stability (CR3BP)** *(Advanced)* — Slide a spacecraft out of lunar scattering into the equilateral $L_4/L_5$ sanctuary in the Co-Rotating Earth–Moon frame!
-12. **Station-Keeping Against Atmospheric Drag (LEO)** *(Advanced)* — Rescue a 225 km Very Low Earth Orbit satellite from imminent atmospheric re-entry under $J_2$ + US Standard Atmosphere 1976 drag by reboosting above 400 km!
-13. **Apollo Trans-Earth Injection: Fly Home from the Moon!** *(Advanced)* — Fire your far-side TEI burn (`~+920 m/s` Prograde) from circular 111 km Low Lunar Orbit to escape the Moon's SOI and drop straight back into Earth's re-entry corridor!
-14. **Artemis III: Orion $\rightarrow$ Starship HLS LEO Rendezvous** *(Advanced)* — Depart Blue Moon Mk2 (`440 km`) in a `33°` LEO plane, drop down to intercept SpaceX Starship V3 HLS (`381 km`), and execute a velocity-matching braking burn for nose-to-nose docking (`< 5 km`, `v_rel < 10 m/s`)!
-15. **Proximity Ops: The Counter-Intuitive V-Bar Hop** *(Advanced)* — Parked `8 km` behind a LEO station on the V-Bar, discover live in the `V-Bar / R-Bar` plot why firing **Retrograde** drops you underneath the station and moves you *forward* onto target!
+### Interactive UI Tour (`UI Tour`) & On-Demand `Show me` Spotlights
+- Click the highlighted **`UI Tour`** button in the Top Bar (or inside the **Lessons** drawer) for a quick **8-stop guided spotlight walkthrough** of the 3D Viewport, Orbital Elements, Maneuvers, Intuition & Math cards, Ground Track / V-Bar Plot, and Playback Controls.
+- Inside any active lesson, click **`Show me`** next to any step to highlight the exact slider, button, or readout referenced by that step (auto-switching the relevant dock or tab for you).
+
+### Guided Interactive Lessons (`Lessons` Button — 27 Lessons across 5 Learning Tracks)
+TrajectoryStudio includes **27 progressive, hands-on lessons** organized into **5 Learning Tracks** (filterable by track with live per-track completion progress bars, tolerance validation, progressive hints, and local persistence):
+- **Fundamentals (4):**
+  1. **Shape & Size ($a, e$)** — Stretch a circle into a target ellipse.
+  2. **Tilting & Twisting in 3D ($i, \Omega, \omega$)** — Orient an orbital plane in 3D space.
+  3. **Your First Burn: Circularize!** — Use a Prograde maneuver node at Apoapsis.
+  16. **Coming Home: The De-Orbit Burn** — Discover why a gentle `~−150 m/s` Retrograde tap drops a `7.7 km/s` LEO satellite into atmospheric re-entry.
+- **Maneuvers & Transfers (6):**
+  4. **The Hohmann Transfer (LEO $\rightarrow$ GEO)** — Chain two Prograde burns within a $\Delta v$ budget.
+  5. **Why Plane Changes Are Expensive** — Compare Periapsis vs. Apoapsis Normal burns.
+  17. **Escape Velocity & The Oberth Effect** — Experience why firing at Periapsis unlocks hyperbolic escape (`e > 1`) where the exact same burn at Apoapsis stays trapped!
+  18. **Radial Burns: Twisting an Orbit in Place** — Fire a pure Radial-Out impulse to rotate your Line of Apsides (`ω`) and reshape eccentricity while keeping orbital period unchanged.
+  19. **Real-World GTO $\rightarrow$ GEO: The Combined Burn Trick** — Beat the cost of separate burns by combining Prograde + Anti-Normal diagonally at GTO Apogee (`28.5° → 0°`).
+  20. **Beating Hohmann: The Bi-Elliptic Transfer** — Outperform a 2-burn Hohmann transfer on a high-ratio orbit (`r_2 / r_1 = 16`) with a 3-burn Bi-Elliptic climb!
+- **Mission Ops & Ground Tracks (6):**
+  6. **Ground Tracks: Park Over One Longitude (GEO)** — Collapse a sinusoidal ground track into a figure-8 and then a stationary dot.
+  8. **Sun-Synchronous Orbit ($J_2$ Precession)** *(Advanced)* — Tilt a 700 km LEO retrograde under numerical $J_2$ RK45 gravity until nodal drift $\dot{\Omega}$ hits $+0.986^\circ/\text{day}$.
+  12. **Station-Keeping Against Atmospheric Drag (LEO)** *(Advanced)* — Rescue a 225 km VLEO satellite from re-entry under $J_2$ + US Standard Atmosphere 1976 drag.
+  21. **The Molniya Orbit ($63.4^\circ$ Critical Inclination)** *(Advanced)* — Design a 12-hour high-dwell Arctic orbit with frozen $J_2$ apsidal drift (`|ω̇| ≤ 0.08 °/day`).
+  22. **Ground Station Pass: Talk to Svalbard!** — Tilt an equatorial LEO polar to establish high-elevation (`≥ 25°`) Arctic Line-of-Sight passes over Svalbard (`78.2°N`).
+  23. **Survive the Dark: Beat Earth's Eclipse!** — Orient Inclination and RAAN into a Dawn–Dusk terminator plane to reach `≥ 98%` Sunlit Fraction.
+- **Rendezvous & Proximity Ops (6):**
+  7. **Phasing & Orbital Rendezvous** — Burn Retrograde to drop into a faster phasing orbit and intercept a moving target spacecraft.
+  14. **Artemis III: Orion $\rightarrow$ Starship HLS LEO Rendezvous** *(Advanced)* — Execute a 2-burn Retrograde Hohmann descent from `440 km` to `381 km` (`< 5 km`, `v_rel < 10 m/s`).
+  15. **Proximity Ops: The Counter-Intuitive V-Bar Hop** *(Advanced)* — Discover live in the `V-Bar / R-Bar` plot why firing **Retrograde** moves you *forward* toward a station!
+  25. **Apollo 11: Lunar Orbit Rendezvous (Moon SOI)** *(Advanced)* — Brake Prograde (`~+23.4 m/s`) at `111 km` Apolune on LM *Eagle*'s ascent ellipse to match CSM *Columbia* in Moon SOI.
+  26. **Inspect the Station: The 2:1 Safety Ellipse ("Football")** *(Advanced)* — Fire a gentle Radial-In pulse (`~−3.4 m/s`) from V-Bar station-keeping to enter a zero-drift 2:1 fly-around outside the `4×2 km` Approach Ellipsoid.
+  27. **Co-Elliptic Approach & Terminal Initiation (TI Burn)** *(Advanced)* — Ride a Gemini/Shuttle co-elliptic rail `15 km` below the station and fire the precision `~+4.2 m/s` TI Prograde burn into `< 1 km` intercept!
+- **Lunar & Deep Space (5):**
+  9. **Lunar Gravity-Assist Flyby (Patched Conics)** *(Advanced)* — Tune a mid-course correction burn to dive into the Moon's SOI for a $\ge 40^\circ$ hyperbolic slingshot.
+  10. **Interplanetary Slingshot (Earth $\rightarrow$ Mars)** *(Advanced)* — Use a tiny deep-space correction burn ($\le 150\text{ m/s}$) in Heliocentric Ecliptic J2000 to harvest $\ge 1.80\text{ km/s}$ of free gravity-assist $\Delta v$ at Mars.
+  11. **Lagrange Points & $L_4$ Trojan Stability (CR3BP)** *(Advanced)* — Slide a spacecraft out of lunar scattering into the equilateral $L_4/L_5$ sanctuary in the Co-Rotating Earth–Moon frame.
+  13. **Apollo Trans-Earth Injection: Fly Home from the Moon!** *(Advanced)* — Fire your far-side TEI burn (`~+920 m/s` Prograde) from circular `111 km` Low Lunar Orbit to escape Moon SOI into Earth's re-entry corridor.
+  24. **Lunar Orbit Insertion: Capturing Apollo 8!** *(Advanced)* — Fire the `LOI-1` Retrograde burn (`~−920 m/s`) at `111 km` far-side Perilune in lunar radio blackout to capture into circular Low Lunar Orbit!
 
 *(Lessons never override your Dark/Light theme or reduced-motion preferences; clicking **Exit** unlocks the full sandbox.)*
 
@@ -236,4 +257,4 @@ Click the **Basic / Advanced** toggle in the top bar to unlock **Advanced Mode**
 
 ## 12. Roadmap & Upcoming Features
 
-- **Milestones 1–4c + LEO & Lunar Ops + Orbital Rendezvous & Proximity Operations (RPO) Pack *(Complete — All Features Live)*:** Interactive 3D viewport with screen-constant 3D markers, Universal Variable Kepler physics, 6 COE playground with hover spotlighting, KSP-style 3D VNB Maneuver Planner, Live KaTeX Math Bridge + Anchored Reference Guide, Comparison Deltas, resizable Offline Natural Earth 110m 2D Ground-Track Map, **Multi-Target Rendezvous & Phasing (Earth LEO & Moon SOI, KSP CA Chevrons, Match Vel @ CA, Target Spawner)**, **2D `V-Bar / R-Bar` LVLH Relative Motion Plot & Floating-Origin 3D Target LVLH Proximity Camera (NASA AE & KOS)**, **Interactive Clohessy–Wiltshire 2-Burn Targeting**, **LEO & NASA DSN Ground Station Visibility / Pass Predictor / Lunar Occultation**, **3D Earth & Moon Umbra Shadow + Sunlit Fraction**, **Atmospheric Drag & LEO Decay (US Std Atmosphere 1976)**, **15 Guided Interactive Lessons** (7 Core + 8 Advanced), **Educator Scenario Builder**, **Stateless URL / `.trajectory.json` Sharing**, **Advanced Mode** with **26 curated presets** (including Artemis III Dual-Lander LEO Rendezvous, Crew Dragon → ISS, Apollo 11 LOR, 2:1 Football Fly-Around, Co-Elliptic Approach, Artemis I DRO, Artemis II Crewed Free-Return, Apollo 8 Free-Return, Apollo TEI Return, Artemis 9:2 Southern NRHO, Lunar South Pole Frozen Relay & VLEO Drag Decay), **Vallado SGP4 TLEs**, **$J_2$ + Drag RK45 Web Worker**, **Hierarchical Patched Conics (Earth–Moon & Solar System Ecliptic J2000)**, **Idealized CR3BP / General N-Body (RK45 + 4th-Order Yoshida Symplectic), Analytical $L_1$–$L_5$ Lagrange Points, Jacobi Constant $C_J$ & Co-Rotating Frame**, and **Client-Side Diagnostic Logging**.
+- **Milestones 1–4c + LEO & Lunar Ops + RPO Pack + 27-Lesson Curriculum & UI Tour *(Complete — All Features Live)*:** Interactive 3D viewport with planet-aware Chase camera, screen-constant 3D markers, and 100% offline Natural Earth 110m & Selenographic Lunar Maria/Crater surface maps; Universal Variable Kepler physics, 6 COE playground with hover spotlighting, KSP-style 3D VNB Maneuver Planner, Live KaTeX Math Bridge + Anchored Reference Guide, Comparison Deltas, **8-Stop Interactive UI Tour & On-Demand `Show me` Lesson Spotlights**, **27 Guided Interactive Lessons across 5 Learning Tracks**, **Multi-Target Rendezvous & Phasing (Earth LEO & Moon SOI, KSP CA Chevrons, Match Vel @ CA, Target Spawner)**, **Zoomable/Pannable 2D `V-Bar / R-Bar` LVLH Relative Motion Plot & Floating-Origin 3D Target LVLH Proximity Camera (NASA AE & KOS)**, **Interactive Clohessy–Wiltshire 2-Burn Targeting**, **LEO & NASA DSN Ground Station Visibility / Pass Predictor / Lunar Occultation**, **3D Earth & Moon Umbra Shadow + Sunlit Fraction**, **Atmospheric Drag & LEO Decay (US Std Atmosphere 1976)**, **Educator Scenario Builder**, **Stateless URL / `.trajectory.json` Sharing**, **Advanced Mode** with **26 curated presets**, **Vallado SGP4 TLEs**, **$J_2$ + Drag RK45 Web Worker**, **Hierarchical Patched Conics (Earth–Moon & Solar System Ecliptic J2000)**, **Idealized CR3BP / General N-Body (RK45 + 4th-Order Yoshida Symplectic), Analytical $L_1$–$L_5$ Lagrange Points, Jacobi Constant $C_J$ & Co-Rotating Frame**, and **Client-Side Diagnostic Logging**.

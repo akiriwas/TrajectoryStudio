@@ -51,6 +51,7 @@ import {
   buildTargetedFlybyInitialState,
 } from '../../physics/ephemeris/encounters';
 import { evaluateStationTracking } from '../../physics/ops/groundStations';
+import { buildApollo11LorMission } from '../../physics/rendezvous/analysis';
 
 export interface LessonCriterion {
   readonly id: string;
@@ -2725,6 +2726,424 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
           targetText: '≤ 1,100 m/s',
           currentText: `${view.totalDvMps.toFixed(0)} m/s`,
           passed: view.totalDvMps > 500 && view.totalDvMps <= 1100,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 25 (Advanced · RPO): Apollo 11 — Lunar Orbit Rendezvous (Moon SOI)
+  {
+    id: 'lesson-25-apollo-11-lor',
+    number: 25,
+    track: 'rpo',
+    title: 'Apollo 11: Lunar Orbit Rendezvous (Moon SOI)',
+    difficulty: 'Advanced',
+    summary: 'Fly Lunar Module Eagle up its historic 15 × 111 km lunar ascent ellipse to intercept Command Module Columbia in 111 km Low Lunar Orbit—and execute the final braking burn to dock!',
+    steps: [
+      {
+        text: 'Camera Focus is locked on the Moon in Patched Conics Moon SOI! LM Eagle is already climbing along a precision 15 × 111 km ellipse to intercept CSM Columbia right at Apolune (~57 min).',
+        uiTarget: { testId: 'rpo-ca-distance', label: 'Closest Approach Telemetry', requireRightTab: 'intuition' },
+      },
+      {
+        text: 'Notice the warning: Eagle meets Columbia at ~0.0 km, but its relative speed is ~23.4 m/s! Without braking, Eagle zips past Columbia and plunges back down to 15 km perilune.',
+        uiTarget: { testId: 'tab-maneuvers', label: 'Maneuvers Tab', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Fire Prograde (~+23.4 m/s) on the pre-placed "Docking Brake @ Apolune" node (or click Match Velocity @ CA) to match Columbia’s circular 111 km orbit with CA < 2.0 km and v_rel < 5.0 m/s!',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde / Retrograde Slider', requireLeftTab: 'maneuvers' },
+      },
+    ],
+    hints: [
+      'At Apolune (111 km), Eagle is at the slow top of its 15 × 111 km ellipse—moving ~23.4 m/s SLOWER than Columbia in its circular 111 km orbit!',
+      'Set Prograde to +23.4 m/s on "Docking Brake @ Apolune" (or press Match Velocity @ CA in the Rendezvous panel) to circularize right alongside Columbia!',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      focusBodyId: 'moon',
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 100,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      const m = buildApollo11LorMission();
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-25-apollo-11-lor',
+          title: 'Lesson 25: Apollo 11 — Lunar Orbit Rendezvous (Moon SOI)',
+          instructions:
+            'LM Eagle (15 × 111 km) intercepts CSM Columbia at 111 km Apolune in ~57 min! Brake Prograde (~+23.4 m/s) to match velocity (v_rel < 5.0 m/s), circularize above 90 km, and dock cleanly!',
+          mode: 'advanced',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-25-apollo-11-lor',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: m.eagleInitial,
+        maneuverLedger: [
+          {
+            id: 'l25-eagle-brake',
+            burnEpochSec: m.interceptEpochSec,
+            dvVnb: [0, 0, 0],
+            label: 'Docking Brake @ Apolune',
+          },
+        ],
+        pinnedGhosts: [],
+        rendezvousTargets: [
+          {
+            id: 'l25-csm-columbia',
+            label: 'CSM Columbia (111 km)',
+            state: m.columbiaInitial,
+            physicsModelId: 'keplerian',
+            color: '#38bdf8',
+            renderMovingTarget: true,
+          },
+        ],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view) {
+      const moonBody = CELESTIAL_BODIES.moon;
+      const caKm = view.rendezvous
+        ? view.rendezvous.closestApproach.distanceMeters / 1000
+        : Number.POSITIVE_INFINITY;
+      const vRelMps = view.rendezvous
+        ? view.rendezvous.closestApproach.relativeSpeedMps
+        : Number.POSITIVE_INFINITY;
+      const finalSeg = view.segments[view.segments.length - 1]!;
+      const finalPeAltKm =
+        finalSeg.bodyId === 'moon'
+          ? (finalSeg.elements.periapsisRadius - moonBody.radius) / 1000
+          : Number.NaN;
+
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'ca',
+          label: 'Columbia Closest Approach',
+          targetText: '< 2.00 km',
+          currentText: Number.isFinite(caKm) ? `${caKm.toFixed(2)} km` : '—',
+          passed: caKm < 2.0,
+        },
+        {
+          id: 'vrel',
+          label: 'Docking Relative Speed (v_rel)',
+          targetText: '< 5.0 m/s',
+          currentText: Number.isFinite(vRelMps) ? `${vRelMps.toFixed(1)} m/s` : '—',
+          passed: vRelMps < 5.0,
+        },
+        {
+          id: 'llo',
+          label: 'Matched Safe Lunar Orbit',
+          targetText: 'Pe ≥ 90 km',
+          currentText: Number.isFinite(finalPeAltKm) ? `${Math.round(finalPeAltKm)} km` : '—',
+          passed: Number.isFinite(finalPeAltKm) && finalPeAltKm >= 90,
+        },
+        {
+          id: 'dv',
+          label: 'LM Ascent Docking Δv',
+          targetText: '10 – 80 m/s',
+          currentText: `${view.totalDvMps.toFixed(1)} m/s`,
+          passed: view.totalDvMps >= 10 && view.totalDvMps <= 80,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 26 (Advanced · RPO): Inspect the Station for Free — The 2:1 Safety Ellipse ("Football")
+  {
+    id: 'lesson-26-safety-ellipse',
+    number: 26,
+    track: 'rpo',
+    title: 'Inspect the Station: The 2:1 Safety Ellipse ("Football")',
+    difficulty: 'Advanced',
+    summary: 'Fire a single gentle Radial-In pulse from V-Bar station-keeping to enter a zero-drift 2:1 fly-around ellipse that loops completely around the station with zero propellant to maintain!',
+    steps: [
+      {
+        text: 'You are parked motionless 6.0 km behind a 420 km LEO station on the V-Bar (see your yellow dot at V = −6 km, R = 0 in the V-Bar / R-Bar plot below!).',
+        uiTarget: { testId: 'relative-motion-canvas', label: 'V-Bar / R-Bar Relative Plot', openBottomTab: 'relative_motion' },
+      },
+      {
+        text: 'Do NOT touch Prograde (changing semi-major axis causes runaway secular drift!). Instead, open Maneuvers and use the RADIAL slider on "Radial Fly-Around Pulse".',
+        uiTarget: { testId: 'slider-mn-radial', label: 'Radial-In / Radial-Out Slider', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Dial a gentle RADIAL-IN burn (negative Radial, ~−3.4 m/s) to wrap a closed 2:1 football around the station: zero drift (|Δa| < 150 m), R-Bar semi-axis 2.2–6.0 km, and Closest Approach 2.1–4.8 km (safely outside the 4×2 km AE)!',
+        uiTarget: { testId: 'rpo-ca-distance', label: 'Closest Approach Telemetry', requireRightTab: 'intuition' },
+      },
+    ],
+    hints: [
+      'A pure Radial impulse tilts eccentricity while leaving orbital period (semi-major axis a) virtually unchanged—so you orbit the station in a closed 2:1 ellipse forever for free!',
+      'From V = −6 km behind the station, Radial-Out (+3.4 m/s) loops backward behind you, while RADIAL-IN (−3.4 m/s) wraps cleanly right around the station at 3 km R-Bar × 6 km V-Bar!',
+    ],
+    workspaceDefaults: {
+      openRelativePlot: true,
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 100,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      const aRef = EARTH.radius + 420_000;
+      const incRad = 51.64 * DEG_TO_RAD;
+      const raanRad = 30 * DEG_TO_RAD;
+      // Target is 6.0 km ahead of Chaser on the exact same circular 420 km orbit
+      const phaseRad = 6_000 / aRef;
+
+      const chaserInitial = elementsToStateVector(
+        {
+          semiMajorAxis: aRef,
+          eccentricity: 0,
+          inclination: incRad,
+          raan: raanRad,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      const targetInitial = elementsToStateVector(
+        {
+          semiMajorAxis: aRef,
+          eccentricity: 0,
+          inclination: incRad,
+          raan: raanRad,
+          argPeriapsis: 0,
+          trueAnomaly: phaseRad,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-26-safety-ellipse',
+          title: 'Lesson 26: Inspect the Station — The 2:1 Safety Ellipse ("Football")',
+          instructions:
+            'From 6.0 km behind the station on the V-Bar, fire a pure Radial-In pulse (~−3.4 m/s) to establish a zero-drift 2:1 inspection football cleanly outside the 4×2 km Approach Ellipsoid!',
+          mode: 'advanced',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-26-safety-ellipse',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: chaserInitial,
+        maneuverLedger: [
+          {
+            id: 'l26-radial-football',
+            burnEpochSec: 60,
+            dvVnb: [0, 0, 0],
+            label: 'Radial Fly-Around Pulse',
+          },
+        ],
+        pinnedGhosts: [],
+        rendezvousTargets: [
+          {
+            id: 'l26-station',
+            label: 'Target Station (420 km)',
+            state: targetInitial,
+            physicsModelId: 'keplerian',
+            color: '#c084fc',
+            renderMovingTarget: true,
+          },
+        ],
+        editorNominalAngles: { raan: raanRad, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view) {
+      const aRef = EARTH.radius + 420_000;
+      const finalSeg = view.segments[view.segments.length - 1]!;
+      const deltaAMeters = Math.abs(finalSeg.elements.semiMajorAxis - aRef);
+      const rBarAmpKm = (finalSeg.elements.semiMajorAxis * finalSeg.elements.eccentricity) / 1000;
+      const caKm = view.rendezvous
+        ? view.rendezvous.closestApproach.distanceMeters / 1000
+        : Number.POSITIVE_INFINITY;
+
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'zero-drift',
+          label: 'Zero-Drift Period Match (|Δa|)',
+          targetText: '< 150 m',
+          currentText: `${Math.round(deltaAMeters)} m`,
+          passed: deltaAMeters < 150,
+        },
+        {
+          id: 'football-size',
+          label: '2:1 Football R-Bar Semi-Axis (a·e)',
+          targetText: '2.2 – 6.0 km',
+          currentText: `${rBarAmpKm.toFixed(2)} km`,
+          passed: rBarAmpKm >= 2.2 && rBarAmpKm <= 6.0,
+        },
+        {
+          id: 'ae-clearance',
+          label: 'Wraps Station Outside 4×2 km AE',
+          targetText: 'CA 2.1 – 4.8 km',
+          currentText: Number.isFinite(caKm) ? `${caKm.toFixed(2)} km` : '—',
+          passed: caKm >= 2.1 && caKm <= 4.8,
+        },
+        {
+          id: 'dv',
+          label: 'Gentle Radial Pulse Budget',
+          targetText: '1.5 – 10.0 m/s',
+          currentText: `${view.totalDvMps.toFixed(2)} m/s`,
+          passed: view.totalDvMps >= 1.5 && view.totalDvMps <= 10.0,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 27 (Advanced · RPO): Co-Elliptic Approach & Terminal Initiation (TI Burn)
+  {
+    id: 'lesson-27-coelliptic-ti',
+    number: 27,
+    track: 'rpo',
+    title: 'Co-Elliptic Approach & Terminal Initiation (TI Burn)',
+    difficulty: 'Advanced',
+    summary: 'Ride a classic Gemini / Space Shuttle co-elliptic rail 15 km below the station, then fire the precision Terminal Initiation (TI) Prograde burn at the 27° elevation window to intercept!',
+    steps: [
+      {
+        text: 'Watch the V-Bar / R-Bar plot below: you are flying 15 km below (−R-Bar) and 42 km behind (−V-Bar) the 420 km station, gliding smoothly forward along a flat co-elliptic rail!',
+        uiTarget: { testId: 'relative-motion-canvas', label: 'V-Bar / R-Bar Co-Elliptic Rail', openBottomTab: 'relative_motion' },
+      },
+      {
+        text: 'Open Maneuvers and select the pre-placed "TI Burn (Terminal Initiation)" node—positioned right at the classic ~27° elevation window (~35 km behind, 15 km below)!',
+        uiTarget: { testId: 'tab-maneuvers', label: 'Maneuvers Tab', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Dial a gentle PROGRADE TI burn (~+4.2 m/s, ≤ 25 m/s) and watch your trajectory peel up off the −15 km rail and arc straight into the station (< 1.0 km Closest Approach)!',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde / Retrograde Slider', requireLeftTab: 'maneuvers' },
+      },
+    ],
+    hints: [
+      'A Hohmann-style Terminal Initiation burn from 405 km up to 420 km only requires Δv ≈ +4.23 m/s Prograde—half an orbit (~46 min) later you arrive right at the station!',
+      'Set Prograde to +4.2 m/s on "TI Burn (Terminal Initiation)"—you can even switch to the 3D Prox LVLH camera or zoom the V-Bar / R-Bar plot to watch the approach arc!',
+    ],
+    workspaceDefaults: {
+      openRelativePlot: true,
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 100,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      const aC = EARTH.radius + 405_000;
+      const aT = EARTH.radius + 420_000;
+      const incRad = 51.64 * DEG_TO_RAD;
+      const raanRad = 35 * DEG_TO_RAD;
+      const aTrans = 0.5 * (aC + aT);
+      const tTrans = Math.PI * Math.sqrt((aTrans ** 3) / EARTH.mu);
+      const wC = Math.sqrt(EARTH.mu / (aC ** 3));
+      const wT = Math.sqrt(EARTH.mu / (aT ** 3));
+      // Start 42 km behind on V-Bar so Chaser glides ~4.4 min along the flat -15 km co-elliptic rail into the exact TI window!
+      const phase0 = 42_000 / aT;
+      const tTi = Math.round((phase0 + wT * tTrans - Math.PI) / (wC - wT));
+
+      const chaserInitial = elementsToStateVector(
+        {
+          semiMajorAxis: aC,
+          eccentricity: 0,
+          inclination: incRad,
+          raan: raanRad,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      const targetInitial = elementsToStateVector(
+        {
+          semiMajorAxis: aT,
+          eccentricity: 0,
+          inclination: incRad,
+          raan: raanRad,
+          argPeriapsis: 0,
+          trueAnomaly: phase0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-27-coelliptic-ti',
+          title: 'Lesson 27: Co-Elliptic Approach & Terminal Initiation (TI Burn)',
+          instructions:
+            'You are gliding along a co-elliptic rail 15 km below the 420 km station. Fire the pre-placed TI Burn (~+4.2 m/s Prograde) to climb cleanly into < 1.0 km Closest Approach within ≤ 25 m/s!',
+          mode: 'advanced',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-27-coelliptic-ti',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: chaserInitial,
+        maneuverLedger: [
+          {
+            id: 'l27-ti-burn',
+            burnEpochSec: tTi,
+            dvVnb: [0, 0, 0],
+            label: 'TI Burn (Terminal Initiation)',
+          },
+        ],
+        pinnedGhosts: [],
+        rendezvousTargets: [
+          {
+            id: 'l27-station',
+            label: 'Target Station (420 km)',
+            state: targetInitial,
+            physicsModelId: 'keplerian',
+            color: '#c084fc',
+            renderMovingTarget: true,
+          },
+        ],
+        editorNominalAngles: { raan: raanRad, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view, _doc, body) {
+      const caKm = view.rendezvous
+        ? view.rendezvous.closestApproach.distanceMeters / 1000
+        : Number.POSITIVE_INFINITY;
+      const finalSeg = view.segments[view.segments.length - 1]!;
+      const apAltKm =
+        finalSeg.elements.apoapsisRadius !== null
+          ? (finalSeg.elements.apoapsisRadius - body.radius) / 1000
+          : Number.POSITIVE_INFINITY;
+
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'ca',
+          label: 'Station Intercept (Closest Approach)',
+          targetText: '< 1.00 km',
+          currentText: Number.isFinite(caKm) ? `${caKm.toFixed(2)} km` : '—',
+          passed: caKm < 1.0,
+        },
+        {
+          id: 'climb',
+          label: 'Transfer Arc Reaches Station Altitude',
+          targetText: 'Ap ≥ 417 km',
+          currentText: Number.isFinite(apAltKm) ? `${Math.round(apAltKm)} km` : '—',
+          passed: Number.isFinite(apAltKm) && apAltKm >= 417,
+        },
+        {
+          id: 'dv',
+          label: 'Precision TI Burn Budget',
+          targetText: '2.0 – 25.0 m/s',
+          currentText: `${view.totalDvMps.toFixed(2)} m/s`,
+          passed: view.totalDvMps >= 2.0 && view.totalDvMps <= 25.0,
         },
       ];
       return { criteria, allPassed: criteria.every((c) => c.passed) };

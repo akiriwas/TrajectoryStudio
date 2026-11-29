@@ -253,7 +253,7 @@ export const AboutModal: React.FC = () => {
                 <strong style={{ color: 'var(--text-primary)' }}>LEO & Lunar Ops:</strong> Ground Stations, NASA DSN Auto, 3D Umbra Shadow & Natural Earth 110m map
               </li>
               <li className="rounded-md border px-2.5 py-1.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-elevated)' }}>
-                <strong style={{ color: 'var(--text-primary)' }}>Curriculum & Presets:</strong> 15 Guided Lessons & 26 Real-World Presets (Artemis I–III/Gateway, Apollo 8/11/TEI)
+                <strong style={{ color: 'var(--text-primary)' }}>Curriculum & Presets:</strong> 27 Guided Lessons (5 Tracks), Interactive UI Tour & 26 Real-World Presets
               </li>
             </ul>
           </section>
