@@ -11,6 +11,7 @@ import {
   sampleBodyOrbitInParent,
 } from '../../physics/ephemeris/analytical';
 import { computeLagrangePoints, CR3BP_EARTH_MOON } from '../../physics/frames/corotating';
+import { primeMeridianAngle } from '../../physics/frames/transforms';
 import { rotateZ } from '../../physics/math/vec3';
 import {
   localBodyPosToScene,
@@ -18,6 +19,7 @@ import {
   type SceneScaleContext,
 } from '../scale';
 import { screenConstantScale, worldUnitsPerPixel } from '../screenScale';
+import { drawMoonEquirectangularSurface } from '../lunarSurface';
 import type { SceneThemePalette } from '../themePalette';
 
 function createTag(text: string, accent: string, bg: string, border: string): CSS2DObject {
@@ -47,6 +49,23 @@ export class MultiBodySystemLayer {
   private readonly sharedSphereGeom = new THREE.SphereGeometry(1, 28, 20);
   private readonly sharedSoiGeom = new THREE.SphereGeometry(1, 32, 24);
   private readonly sharedNodeGeom = new THREE.OctahedronGeometry(1, 0);
+  private readonly moonTextures: Partial<Record<'dark' | 'light', THREE.CanvasTexture>> = {};
+
+  private getMoonTexture(theme: 'dark' | 'light'): THREE.CanvasTexture {
+    const existing = this.moonTextures[theme];
+    if (existing) return existing;
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    drawMoonEquirectangularSurface(ctx, 0, 0, 512, 256, theme);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.needsUpdate = true;
+    this.moonTextures[theme] = tex;
+    return tex;
+  }
   private scaledMarkers: {
     mesh: THREE.Mesh;
     radiusPx: number;
@@ -210,18 +229,23 @@ export class MultiBodySystemLayer {
               : Math.max(physicalRadiusUnits, 0.35);
         const displayRadius = Math.max(physicalRadiusUnits, minVisualRadius);
 
+        const isMoon = id === 'moon';
         const mat = new THREE.MeshStandardMaterial({
-          color: new THREE.Color(isDark ? body.colorDark : body.colorLight),
+          color: isMoon ? new THREE.Color(0xffffff) : new THREE.Color(isDark ? body.colorDark : body.colorLight),
+          map: isMoon ? this.getMoonTexture(theme) : null,
           emissive: id === 'sun' ? new THREE.Color(0xf59e0b) : new THREE.Color(0x000000),
           emissiveIntensity: id === 'sun' ? 0.9 : 0,
-          roughness: 0.72,
-          metalness: 0.05,
+          roughness: isMoon ? 0.94 : 0.72,
+          metalness: isMoon ? 0.02 : 0.05,
         });
         const mesh = new THREE.Mesh(this.sharedSphereGeom, mat);
         mesh.position.copy(posScene);
         mesh.scale.setScalar(displayRadius);
         if (ecliptic && id !== 'sun') {
           mesh.rotation.x = body.obliquityRad;
+        }
+        if (isMoon) {
+          mesh.rotation.y = primeMeridianAngle(body, ctx.simTimeSec);
         }
         this.dynamicGroup.add(mesh);
 
@@ -463,6 +487,8 @@ export class MultiBodySystemLayer {
 
   dispose(): void {
     this.clearDynamic();
+    this.moonTextures.dark?.dispose();
+    this.moonTextures.light?.dispose();
     this.sharedSphereGeom.dispose();
     this.sharedSoiGeom.dispose();
     this.sharedNodeGeom.dispose();

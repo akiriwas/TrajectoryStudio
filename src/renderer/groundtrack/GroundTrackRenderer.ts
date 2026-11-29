@@ -2,6 +2,7 @@ import { geoEquirectangular, geoPath } from 'd3-geo';
 import type { CelestialBody } from '../../physics/types';
 import type { GroundTrackSeries } from '../../physics/groundtrack/projection';
 import { EARTH_BORDERS_GEOJSON, EARTH_LAND_GEOJSON } from './worldCoastlines';
+import { drawMoonEquirectangularSurface } from '../lunarSurface';
 
 export interface GroundTrackStationMarker {
   readonly shortName: string;
@@ -111,6 +112,9 @@ export function renderGroundTrackCanvas(
     ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(30, 64, 175, 0.22)';
     ctx.lineWidth = 0.55;
     ctx.stroke();
+  } else if (opts.body.id === 'moon') {
+    // Real selenographic Lunar Maria & Craters matching the 3D Moon sphere 1:1
+    drawMoonEquirectangularSurface(ctx, mapX, mapY, mapW, mapH, opts.theme);
   }
 
   // 3. Lat / Lon Graticule inside map
