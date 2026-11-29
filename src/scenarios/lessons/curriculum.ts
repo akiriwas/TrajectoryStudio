@@ -46,9 +46,11 @@ import { elementsToStateVector } from '../../physics/kepler/coe';
 import { propagateUniversal } from '../../physics/kepler/universal';
 import { applyImpulsiveBurn } from '../../physics/frames/vnb';
 import {
+  buildApollo8FreeReturnMission,
   buildApolloTeiReturnMission,
   buildTargetedFlybyInitialState,
 } from '../../physics/ephemeris/encounters';
+import { evaluateStationTracking } from '../../physics/ops/groundStations';
 
 export interface LessonCriterion {
   readonly id: string;
@@ -2411,6 +2413,318 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
             ? `${argpDot >= 0 ? '+' : ''}${argpDot.toFixed(3)} °/day`
             : '—',
           passed: Number.isFinite(argpDot) && Math.abs(argpDot) <= 0.08,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 22 (Intermediate · Mission Ops): Ground Station Pass Engineering — Talk to Svalbard!
+  {
+    id: 'lesson-22-svalbard-pass',
+    number: 22,
+    track: 'mission_ops',
+    title: 'Ground Station Pass: Talk to Svalbard!',
+    difficulty: 'Intermediate',
+    summary: 'Discover why Cape Canaveral orbits (28.5°) never reach polar ground stations—and tilt your orbit to establish high-elevation Line-of-Sight passes over Arctic Svalbard (78.2°N)!',
+    steps: [
+      {
+        text: 'Svalbard Polar Station (78.2°N) and the 2D Ground Track are active below—notice your 28.5° orbit never comes anywhere near Svalbard’s visibility circle (0 passes)!',
+        uiTarget: { testId: 'ground-station-card', label: 'Svalbard Ground Station Card', requireRightTab: 'intuition' },
+      },
+      {
+        text: 'Raise Inclination (i) toward a near-polar orbit (~75°–95°)—remember that a satellite’s maximum latitude equals its inclination i!',
+        uiTarget: { testId: 'slider-coe-i', label: 'Inclination (i) Slider', requireLeftTab: 'coe' },
+      },
+      {
+        text: 'Tune Inclination (and optionally Semi-Major Axis up to 7,800 km) until Svalbard detects ≥ 1 pass with Peak Elevation ≥ 25° while staying in LEO (Pe 400–1,500 km)!',
+        uiTarget: { testId: 'ground-track-panel', label: '2D Ground Track Visibility Ring', openBottomTab: 'ground_track' },
+      },
+    ],
+    hints: [
+      'A prograde satellite’s ground track never travels farther north than latitude = inclination i. To fly overhead at Svalbard (78.2°N), you need a steep polar inclination (e.g., i ≈ 82°–98°)!',
+      'Try setting Inclination (i) to 85° and Semi-Major Axis (a) to 7,150 km (~770 km alt)—watch Svalbard immediately pick up a high-elevation pass!',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: true,
+      activeStationId: 'svalbard',
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 200,
+    },
+    createDocument() {
+      const initial = elementsToStateVector(
+        {
+          semiMajorAxis: EARTH.radius + 500_000,
+          eccentricity: 0,
+          inclination: 28.5 * DEG_TO_RAD,
+          raan: 212 * DEG_TO_RAD,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-22-svalbard-pass',
+          title: 'Lesson 22: Ground Station Pass — Talk to Svalbard!',
+          instructions:
+            'Your 28.5° LEO never sees Arctic Svalbard (78.2°N). Adjust Inclination (and altitude within LEO) to achieve a clean ≥ 25° elevation pass over Svalbard!',
+          mode: 'basic',
+          locks: ['body.switch', 'physics.switch', 'maneuvers.all'],
+          activeLessonId: 'lesson-22-svalbard-pass',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: initial,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 212 * DEG_TO_RAD, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view, doc, body) {
+      const tracking =
+        view.stationTracking?.activeLook.station.id === 'svalbard'
+          ? view.stationTracking
+          : evaluateStationTracking(
+              'svalbard',
+              view.currentState,
+              view.segments,
+              doc.bodySystemId,
+              view.currentState.epochSec
+            );
+      const passes = tracking?.upcomingPasses ?? [];
+      const bestElev = passes.reduce((m, p) => Math.max(m, p.maxElevationDeg), 0);
+      const peAltKm = (view.elements.periapsisRadius - body.radius) / 1000;
+
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'pass',
+          label: 'Svalbard Line-of-Sight Pass',
+          targetText: '≥ 1 Pass',
+          currentText: `${passes.length} pass(es)`,
+          passed: passes.length >= 1,
+        },
+        {
+          id: 'elev',
+          label: 'Strong Peak Elevation',
+          targetText: '≥ 25.0°',
+          currentText: bestElev > 0 ? `${bestElev.toFixed(1)}°` : '—',
+          passed: bestElev >= 25,
+        },
+        {
+          id: 'leo',
+          label: 'Stay in LEO Altitude Band',
+          targetText: 'Pe 400 – 1,500 km',
+          currentText: `${Math.round(peAltKm)} km`,
+          passed: peAltKm >= 400 && peAltKm <= 1500,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 23 (Intermediate · Mission Ops): Survive the Dark — Beat Earth's Eclipse!
+  {
+    id: 'lesson-23-beat-eclipse',
+    number: 23,
+    track: 'mission_ops',
+    title: 'Survive the Dark: Beat Earth’s Eclipse!',
+    difficulty: 'Intermediate',
+    summary: 'Turn a shadow-plagued LEO orbit (35% dark!) into a 100%-sunlit Dawn–Dusk terminator orbit by aligning your orbital plane perpendicular to the Sun!',
+    steps: [
+      {
+        text: '3D Earth Umbra Shadow is enabled—notice the dark shadow cone behind Earth and your Eclipse card showing ~65% Sunlit Fraction (~34 min in darkness every orbit)!',
+        uiTarget: { testId: 'eclipse-card', label: 'Eclipse & Sunlit Fraction Card', requireRightTab: 'intuition' },
+      },
+      {
+        text: 'Size (a) and shape (e) are locked to 650 km LEO! Raise Inclination (i) to a polar / sun-synchronous tilt (~90°–98°) so the orbit climbs over the poles.',
+        uiTarget: { testId: 'slider-coe-i', label: 'Inclination (i) Slider', requireLeftTab: 'coe' },
+      },
+      {
+        text: 'Swivel RAAN (Ω) until your orbital plane rides right along Earth’s Dawn–Dusk terminator (face-on to the Sun) and Sunlit Fraction hits ≥ 98%!',
+        uiTarget: { testId: 'slider-coe-raan', label: 'RAAN (Ω) Slider', requireLeftTab: 'coe' },
+      },
+    ],
+    hints: [
+      'To stay out of Earth’s cylindrical shadow in LEO, your orbital plane must face the Sun (high beta angle β), passing over the Dawn and Dusk terminator instead of Noon and Midnight!',
+      'Set Inclination (i) to 98° (or 90°) and slowly swivel RAAN (Ω) toward ~10° (or ~190°)—watch your entire orbit swing completely clear of Earth’s dark shadow cone to 100% Sunlit!',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      earthShadow: true,
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 200,
+    },
+    createDocument() {
+      const initial = elementsToStateVector(
+        {
+          semiMajorAxis: EARTH.radius + 650_000,
+          eccentricity: 0,
+          inclination: 15 * DEG_TO_RAD,
+          raan: 100 * DEG_TO_RAD,
+          argPeriapsis: 0,
+          trueAnomaly: 0,
+        },
+        EARTH.mu,
+        0,
+        'earth'
+      );
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-23-beat-eclipse',
+          title: 'Lesson 23: Survive the Dark — Dawn–Dusk Terminator Orbit',
+          instructions:
+            'Keep your 650 km LEO altitude locked and orient Inclination (i) + RAAN (Ω) face-on to the Sun until Sunlit Fraction reaches ≥ 98%!',
+          mode: 'basic',
+          locks: ['coe.a', 'coe.e', 'coe.argp', 'coe.nu', 'body.switch', 'physics.switch', 'maneuvers.all'],
+          activeLessonId: 'lesson-23-beat-eclipse',
+        },
+        scenarioEpochSec: 0,
+        bodySystemId: 'earth_only',
+        primaryBodyId: 'earth',
+        physicsModelId: 'keplerian',
+        initialState: initial,
+        maneuverLedger: [],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 100 * DEG_TO_RAD, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view, _doc, body) {
+      const sunlitPct = (view.eclipse?.sunlitFraction ?? 0) * 100;
+      const peAltKm = (view.elements.periapsisRadius - body.radius) / 1000;
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'sunlit',
+          label: 'Dawn–Dusk Sunlit Fraction',
+          targetText: '≥ 98.0%',
+          currentText: `${sunlitPct.toFixed(1)}%`,
+          passed: sunlitPct >= 98.0,
+        },
+        {
+          id: 'leo',
+          label: 'LEO Altitude Maintained',
+          targetText: 'Pe ≤ 900 km',
+          currentText: `${Math.round(peAltKm)} km`,
+          passed: peAltKm >= 400 && peAltKm <= 900,
+        },
+      ];
+      return { criteria, allPassed: criteria.every((c) => c.passed) };
+    },
+  },
+
+  // Lesson 24 (Advanced · Lunar & Deep Space): Lunar Orbit Insertion — Capturing Apollo 8!
+  {
+    id: 'lesson-24-apollo-8-loi',
+    number: 24,
+    track: 'lunar_deep_space',
+    title: 'Lunar Orbit Insertion: Capturing Apollo 8!',
+    difficulty: 'Advanced',
+    summary: 'Arriving on Apollo 8’s iconic 111 km far-side lunar free-return trajectory, fire the SPS engine Retrograde at Perilune to capture into circular Low Lunar Orbit!',
+    steps: [
+      {
+        text: 'Your camera is focused on the Moon with NASA DSN Auto active—notice the unburned emerald trajectory whips behind the Moon at 111 km Perilune and slingshots straight back to Earth!',
+        uiTarget: { testId: 'patched-conics-card', label: 'Moon Hyperbolic Arrival Card', requireRightTab: 'intuition' },
+      },
+      {
+        text: 'Open Maneuvers and select the pre-placed "LOI-1 @ 111 km Perilune" node—fired in complete lunar far-side radio blackout!',
+        uiTarget: { testId: 'tab-maneuvers', label: 'Maneuvers Tab', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Fire RETROGRADE (negative Prograde, ~−920 m/s) until the emerald flyby closes into a circular Low Lunar Orbit (e ≤ 0.08, Pe 60–160 km, Ap ≤ 450 km) within ≤ 1,100 m/s Δv!',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde / Retrograde Slider', requireLeftTab: 'maneuvers' },
+      },
+    ],
+    hints: [
+      'Arriving from Earth, Apollo 8 approaches the Moon faster than lunar escape speed (e > 1). Braking Retrograde right at 111 km Perilune maximizes the Oberth Effect for lunar capture!',
+      'Set Prograde to approximately −920 m/s on the LOI-1 node—watch the hyperbolic flyby collapse into a tight circular 111 km orbit right around the lunar maria!',
+    ],
+    workspaceDefaults: {
+      groundTrackOpen: false,
+      focusBodyId: 'moon',
+      activeStationId: 'dsn-auto',
+      overlayPreset: 'full',
+      cameraPreset: 'free',
+      recommendedTimeWarp: 5000,
+      selectFirstNode: true,
+    },
+    createDocument() {
+      const mission = buildApollo8FreeReturnMission();
+      return {
+        schemaVersion: 1,
+        meta: {
+          id: 'lesson-24-apollo-8-loi',
+          title: 'Lesson 24: Apollo 8 — Lunar Orbit Insertion (LOI-1)',
+          instructions:
+            'Fire your pre-placed LOI-1 Retrograde burn at 111 km far-side Perilune to capture Apollo 8 into a circular Low Lunar Orbit (e ≤ 0.08) without crashing or escaping!',
+          mode: 'advanced',
+          locks: ['coe.all', 'body.switch', 'physics.switch'],
+          activeLessonId: 'lesson-24-apollo-8-loi',
+        },
+        scenarioEpochSec: mission.initialState.epochSec,
+        bodySystemId: 'earth_moon',
+        primaryBodyId: 'earth',
+        physicsModelId: 'patched_conics',
+        initialState: mission.initialState,
+        maneuverLedger: [
+          {
+            id: 'l24-apollo8-loi1',
+            burnEpochSec: mission.periluneEpochSec,
+            dvVnb: [0, 0, 0],
+            label: 'LOI-1 @ 111 km Perilune',
+          },
+        ],
+        pinnedGhosts: [],
+        editorNominalAngles: { raan: 0, argPeriapsis: 0 },
+      };
+    },
+    evaluate(view) {
+      const moonBody = CELESTIAL_BODIES.moon;
+      const finalSeg = view.segments[view.segments.length - 1]!;
+      const capturedAtMoon = finalSeg.bodyId === 'moon' && finalSeg.isClosed;
+      const coe = finalSeg.elements;
+      const peAltKm = capturedAtMoon ? (coe.periapsisRadius - moonBody.radius) / 1000 : Number.NaN;
+      const apAltKm =
+        capturedAtMoon && coe.apoapsisRadius !== null
+          ? (coe.apoapsisRadius - moonBody.radius) / 1000
+          : Number.NaN;
+
+      const criteria: LessonCriterion[] = [
+        {
+          id: 'capture',
+          label: 'Captured in Closed Moon Orbit',
+          targetText: 'Bound Moon SOI (e ≤ 0.08)',
+          currentText: capturedAtMoon ? `Moon Orbit (e=${coe.eccentricity.toFixed(3)})` : 'Escaping / Free-Return',
+          passed: capturedAtMoon && coe.eccentricity <= 0.08,
+        },
+        {
+          id: 'alt',
+          label: 'Safe Low Lunar Orbit Band',
+          targetText: 'Pe 60–160 · Ap ≤ 450 km',
+          currentText:
+            Number.isFinite(peAltKm) && Number.isFinite(apAltKm)
+              ? `${Math.round(peAltKm)} × ${Math.round(apAltKm)} km`
+              : '—',
+          passed:
+            Number.isFinite(peAltKm) &&
+            Number.isFinite(apAltKm) &&
+            peAltKm >= 60 &&
+            peAltKm <= 160 &&
+            apAltKm <= 450,
+        },
+        {
+          id: 'dv',
+          label: 'Apollo SPS Δv Budget',
+          targetText: '≤ 1,100 m/s',
+          currentText: `${view.totalDvMps.toFixed(0)} m/s`,
+          passed: view.totalDvMps > 500 && view.totalDvMps <= 1100,
         },
       ];
       return { criteria, allPassed: criteria.every((c) => c.passed) };

@@ -613,6 +613,22 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
     await deorbitPro.press('Enter');
     await expect(page.getByTestId('lesson-complete-banner')).toBeVisible();
 
+    // 4. Sprint 3: Launch Lesson 23 (Beat Eclipse) -> auto-enables 3D Shadow; Launch Lesson 24 (Apollo 8 LOI) -> auto-focuses Moon + DSN Auto!
+    await page.getByTestId('btn-lessons').click();
+    await page.getByTestId('track-filter-mission_ops').click();
+    await page.getByTestId('launch-lesson-23-beat-eclipse').click();
+    await expect(page.getByTestId('eclipse-card')).toBeVisible();
+
+    await page.getByTestId('btn-lessons').click();
+    await page.getByTestId('track-filter-lunar_deep_space').click();
+    await page.getByTestId('launch-lesson-24-apollo-8-loi').click();
+    await expect(page.getByTestId('ground-station-card')).toContainText('DSN');
+    const loiPro = page.getByLabel('Prograde numeric value (m/s)');
+    await loiPro.click();
+    await loiPro.fill('-920');
+    await loiPro.press('Enter');
+    await expect(page.getByTestId('lesson-complete-banner')).toBeVisible();
+
     expect(consoleErrors).toEqual([]);
   });
 });
