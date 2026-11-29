@@ -29,7 +29,9 @@ import type {
   SimulationCommand,
   SimulationDocument,
   StructuredAppError,
+  UiSpotlightTarget,
 } from './types';
+import { UI_TOUR_STEPS } from '../ui/onboarding/tourSteps';
 import { norm } from '../physics/math/vec3';
 import type { BodyId, EditableCoeField, ManeuverNode, TrajectorySegment, Vec3 } from '../physics/types';
 
@@ -141,6 +143,15 @@ export interface TrajectoryStoreState {
   setHoveredElement: (el: CoeHighlightKey | null) => void;
   setActiveBurnAxis: (axis: BurnAxisKey | null) => void;
   setActiveDrawer: (drawer: RuntimeViewportState['activeDrawer']) => void;
+  setLeftDockTab: (tab: 'coe' | 'maneuvers') => void;
+  setRightDockTab: (tab: 'intuition' | 'math') => void;
+  startUiTour: () => void;
+  setUiTourStep: (index: number) => void;
+  nextUiTourStep: () => void;
+  prevUiTourStep: () => void;
+  endUiTour: () => void;
+  triggerUiSpotlight: (target: UiSpotlightTarget) => void;
+  clearUiSpotlight: () => void;
   setNumericalCache: (cacheKey: string | null, segment: TrajectorySegment | null) => void;
   setWorkerPropagating: (propagating: boolean) => void;
   markLessonCompleted: (lessonId: string) => void;
@@ -269,10 +280,14 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
         proxViewMode: false,
         overlays: DEFAULT_OVERLAYS,
         activeDrawer: 'none',
+        leftDockTab: 'coe',
+        rightDockTab: 'intuition',
         groundTrackOpen: false,
         bottomDrawerTab: 'ground_track',
         groundTrackHeightPx: 224,
         groundTrackFutureOrbits: 1.5,
+        uiTourStepIndex: null,
+        activeUiSpotlight: null,
         nuClampedNotice: false,
         errors: [],
       },
@@ -1595,6 +1610,75 @@ export function createTrajectoryStore(initialDoc?: SimulationDocument) {
             errors: s.viewport.errors.filter((e) => e.id !== id),
           },
         }));
+      },
+
+      setLeftDockTab(tab) {
+        set((s) => ({ viewport: { ...s.viewport, leftDockTab: tab } }));
+      },
+
+      setRightDockTab(tab) {
+        set((s) => ({ viewport: { ...s.viewport, rightDockTab: tab } }));
+      },
+
+      startUiTour() {
+        set((s) => ({
+          viewport: {
+            ...s.viewport,
+            presentationMode: false,
+            activeDrawer: 'none',
+            activeUiSpotlight: null,
+            uiTourStepIndex: 0,
+          },
+        }));
+      },
+
+      setUiTourStep(index) {
+        const clamped = Math.max(0, Math.min(UI_TOUR_STEPS.length - 1, Math.round(index)));
+        set((s) => ({ viewport: { ...s.viewport, uiTourStepIndex: clamped } }));
+      },
+
+      nextUiTourStep() {
+        set((s) => {
+          const cur = s.viewport.uiTourStepIndex;
+          if (cur === null) return s;
+          if (cur >= UI_TOUR_STEPS.length - 1) {
+            return { viewport: { ...s.viewport, uiTourStepIndex: null } };
+          }
+          return { viewport: { ...s.viewport, uiTourStepIndex: cur + 1 } };
+        });
+      },
+
+      prevUiTourStep() {
+        set((s) => {
+          const cur = s.viewport.uiTourStepIndex;
+          if (cur === null || cur <= 0) return s;
+          return { viewport: { ...s.viewport, uiTourStepIndex: cur - 1 } };
+        });
+      },
+
+      endUiTour() {
+        set((s) => ({ viewport: { ...s.viewport, uiTourStepIndex: null } }));
+      },
+
+      triggerUiSpotlight(target) {
+        set((s) => {
+          const nextNonce = (s.viewport.activeUiSpotlight?.nonce ?? 0) + 1;
+          return {
+            viewport: {
+              ...s.viewport,
+              presentationMode: false,
+              leftDockTab: target.requireLeftTab ?? s.viewport.leftDockTab,
+              rightDockTab: target.requireRightTab ?? s.viewport.rightDockTab,
+              groundTrackOpen: target.openBottomTab ? true : s.viewport.groundTrackOpen,
+              bottomDrawerTab: target.openBottomTab ?? s.viewport.bottomDrawerTab,
+              activeUiSpotlight: { ...target, nonce: nextNonce },
+            },
+          };
+        });
+      },
+
+      clearUiSpotlight() {
+        set((s) => ({ viewport: { ...s.viewport, activeUiSpotlight: null } }));
       },
     };
   });

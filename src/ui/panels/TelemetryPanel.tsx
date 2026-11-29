@@ -102,7 +102,8 @@ function formatSigned(val: number, decimals: number, unit: string): string {
 }
 
 export const TelemetryPanel: React.FC = () => {
-  const [rightTab, setRightTab] = useState<'intuition' | 'math'>('intuition');
+  const rightTab = useTrajectoryStore((s) => s.viewport.rightDockTab);
+  const setRightTab = useTrajectoryStore((s) => s.setRightDockTab);
   const [cwTransferMin, setCwTransferMin] = useState<number>(45);
   const doc = useTrajectoryStore((s) => s.doc);
   const simTimeSec = useTrajectoryStore((s) => s.viewport.simTimeSec);
@@ -209,6 +210,7 @@ export const TelemetryPanel: React.FC = () => {
 
   return (
     <aside
+      data-testid="right-dock"
       className="flex h-full w-84 shrink-0 flex-col border-l"
       style={{
         background: 'var(--surface-panel)',
@@ -225,6 +227,7 @@ export const TelemetryPanel: React.FC = () => {
         <button
           role="tab"
           type="button"
+          data-testid="tab-intuition"
           aria-selected={rightTab === 'intuition'}
           onClick={() => setRightTab('intuition')}
           className="flex items-center justify-center gap-1.5 border-b-2 py-2.5 text-xs font-semibold transition-colors"

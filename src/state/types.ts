@@ -102,6 +102,14 @@ export interface SimulationDocument {
   readonly editorNominalAngles: NominalAngles;
 }
 
+export interface UiSpotlightTarget {
+  readonly testId: string;
+  readonly label?: string;
+  readonly requireLeftTab?: 'coe' | 'maneuvers';
+  readonly requireRightTab?: 'intuition' | 'math';
+  readonly openBottomTab?: 'ground_track' | 'relative_motion';
+}
+
 export interface RuntimeViewportState {
   simTimeSec: number;
   isPlaying: boolean;
@@ -126,10 +134,14 @@ export interface RuntimeViewportState {
   proxViewMode: boolean;
   overlays: OverlayVisibilityConfig;
   activeDrawer: 'none' | 'lessons' | 'educator' | 'presets' | 'share' | 'about';
+  leftDockTab: 'coe' | 'maneuvers';
+  rightDockTab: 'intuition' | 'math';
   groundTrackOpen: boolean;
   bottomDrawerTab: 'ground_track' | 'relative_motion';
   groundTrackHeightPx: number;
   groundTrackFutureOrbits: number;
+  uiTourStepIndex: number | null;
+  activeUiSpotlight: (UiSpotlightTarget & { readonly nonce: number }) | null;
   nuClampedNotice: boolean;
   errors: readonly StructuredAppError[];
 }

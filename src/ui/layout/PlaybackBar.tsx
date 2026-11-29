@@ -50,6 +50,7 @@ export const PlaybackBar: React.FC = () => {
 
   return (
     <div
+      data-testid="playback-bar"
       className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-xl border px-3 py-1.5 shadow-lg backdrop-blur"
       style={{
         background: 'var(--surface-panel)',

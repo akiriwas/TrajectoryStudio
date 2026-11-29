@@ -102,4 +102,35 @@ describe('Canonical Simulation Store, Transactions, Locks & Ledger Invariant', (
     expect(view.pinnedGhostSegments.length).toBe(1);
     expect(view.pinnedGhostSegments[0]!.segment.elements.inclination / DEG_TO_RAD).toBeCloseTo(28.5, 4);
   });
+
+  it('manages UI Tour stepping and on-demand Show Me spotlight tab switching cleanly', () => {
+    const store = createTrajectoryStore();
+    expect(store.getState().viewport.uiTourStepIndex).toBeNull();
+    expect(store.getState().viewport.activeUiSpotlight).toBeNull();
+
+    store.getState().startUiTour();
+    expect(store.getState().viewport.uiTourStepIndex).toBe(0);
+    store.getState().nextUiTourStep();
+    expect(store.getState().viewport.uiTourStepIndex).toBe(1);
+    store.getState().prevUiTourStep();
+    expect(store.getState().viewport.uiTourStepIndex).toBe(0);
+    store.getState().endUiTour();
+    expect(store.getState().viewport.uiTourStepIndex).toBeNull();
+
+    // Triggering a spotlight requiring Maneuvers + V-Bar/R-Bar opens them cleanly
+    store.getState().triggerUiSpotlight({
+      testId: 'add-node-apoapsis',
+      label: '+ Ap Burn Button',
+      requireLeftTab: 'maneuvers',
+      openBottomTab: 'relative_motion',
+    });
+    const vp = store.getState().viewport;
+    expect(vp.leftDockTab).toBe('maneuvers');
+    expect(vp.groundTrackOpen).toBe(true);
+    expect(vp.bottomDrawerTab).toBe('relative_motion');
+    expect(vp.activeUiSpotlight?.testId).toBe('add-node-apoapsis');
+
+    store.getState().clearUiSpotlight();
+    expect(store.getState().viewport.activeUiSpotlight).toBeNull();
+  });
 });

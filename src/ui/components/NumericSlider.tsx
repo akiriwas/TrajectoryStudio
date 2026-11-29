@@ -85,6 +85,7 @@ export const NumericSlider: React.FC<NumericSliderProps> = ({
 
   return (
     <div
+      data-testid={`slider-${id}`}
       className="rounded-lg border px-3 py-2 transition-colors"
       style={{
         borderColor: 'var(--border-subtle)',

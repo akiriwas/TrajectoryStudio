@@ -1,11 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Sliders, Flame } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import { CoePanel } from './CoePanel';
 import { ManeuverPanel } from './ManeuverPanel';
 
 export const LeftDock: React.FC = () => {
-  const [tab, setTab] = useState<'coe' | 'maneuvers'>('coe');
+  const tab = useTrajectoryStore((s) => s.viewport.leftDockTab);
+  const setTab = useTrajectoryStore((s) => s.setLeftDockTab);
   const nodeCount = useTrajectoryStore((s) => s.doc.maneuverLedger.length);
   const selectedNodeId = useTrajectoryStore((s) => s.viewport.selectedNodeId);
   const prevNodeCountRef = useRef(nodeCount);
@@ -16,10 +17,11 @@ export const LeftDock: React.FC = () => {
       setTab('maneuvers');
     }
     prevNodeCountRef.current = nodeCount;
-  }, [nodeCount, selectedNodeId]);
+  }, [nodeCount, selectedNodeId, setTab]);
 
   return (
     <aside
+      data-testid="left-dock"
       className="flex h-full w-80 shrink-0 flex-col border-r"
       style={{
         background: 'var(--surface-panel)',
@@ -36,6 +38,7 @@ export const LeftDock: React.FC = () => {
         <button
           role="tab"
           type="button"
+          data-testid="tab-coe"
           aria-selected={tab === 'coe'}
           onClick={() => setTab('coe')}
           className="flex items-center justify-center gap-1.5 border-b-2 py-2.5 text-xs font-semibold transition-colors"
@@ -50,6 +53,7 @@ export const LeftDock: React.FC = () => {
         <button
           role="tab"
           type="button"
+          data-testid="tab-maneuvers"
           aria-selected={tab === 'maneuvers'}
           onClick={() => setTab('maneuvers')}
           className="flex items-center justify-center gap-1.5 border-b-2 py-2.5 text-xs font-semibold transition-colors"
