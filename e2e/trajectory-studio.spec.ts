@@ -496,6 +496,15 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
     await expect(page.getByTestId('rendezvous-card')).toBeVisible();
     await expect(page.getByTestId('relative-motion-canvas')).toBeVisible();
 
+    // 1b. Verify V-Bar / R-Bar plot zoom-in, zoom-out, sub-km 300m docking zoom, Now & Auto reset!
+    await page.getByTestId('rpo-zoom-in').click();
+    await expect(page.getByTestId('rpo-zoom-readout')).toBeVisible();
+    await page.getByTestId('rpo-scale-300m').click();
+    await expect(page.getByTestId('rpo-zoom-readout')).toHaveText('±300m');
+    await page.getByTestId('rpo-zoom-now').click();
+    await expect(page.getByTestId('rpo-zoom-readout')).toBeHidden();
+    await page.getByTestId('rpo-zoom-auto').click();
+
     // 2. Engage Floating-Origin 3D Target LVLH Proximity Camera (1 unit = 1 km, AE + KOS)
     const lvlhBtn = page.getByTestId('btn-toggle-lvlh-3d');
     await expect(lvlhBtn).toBeVisible();

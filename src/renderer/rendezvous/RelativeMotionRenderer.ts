@@ -1,16 +1,61 @@
 import type { RelativeTrajectorySeries } from '../../physics/rendezvous/lvlh';
 
+export type RelativePlotAutoMode = 'full' | 'current';
+
 export interface RelativePlotRenderParams {
   readonly theme: 'dark' | 'light';
   readonly series: RelativeTrajectorySeries;
   /** Half-width of V-Bar view in km, or null for automatic fit */
   readonly manualHalfSpanKm: number | null;
+  /** Automatic framing mode when manualHalfSpanKm is null: 'full' (entire trajectory) or 'current' (Target + Chaser now) */
+  readonly autoMode?: RelativePlotAutoMode;
+  /** Optional pan center offset in km (V-Bar, R-Bar) */
+  readonly panCenterKm?: readonly [number, number];
   readonly showSafetyZones: boolean;
+}
+
+export const MIN_RPO_HALF_SPAN_KM = 0.15; // 150 m (crisp Keep-Out Sphere docking zoom)
+export const MAX_RPO_HALF_SPAN_KM = 10_000;
+
+export function clampRpoHalfSpanKm(km: number): number {
+  if (!Number.isFinite(km)) return 10;
+  return Math.max(MIN_RPO_HALF_SPAN_KM, Math.min(MAX_RPO_HALF_SPAN_KM, km));
+}
+
+/**
+ * Computes the automatic V-Bar half-span (km) preserving 1:1 physical aspect ratio.
+ * - 'full': frames Target (0,0) plus the full past/future relative trajectory.
+ * - 'current': tightly frames Target (0,0) and the Chaser's instantaneous position (auto-zooms IN on approach!).
+ */
+export function computeAutoHalfSpanKm(
+  series: RelativeTrajectorySeries,
+  aspect: number,
+  autoMode: RelativePlotAutoMode = 'full'
+): number {
+  const safeAspect = Math.max(0.5, aspect);
+  if (autoMode === 'current') {
+    const curV = Math.abs(series.current.vBarMeters) / 1000;
+    const curR = Math.abs(series.current.rBarMeters) / 1000;
+    return clampRpoHalfSpanKm(Math.max(curV * 1.45, curR * 1.55 * safeAspect, 0.5));
+  }
+
+  let maxV = Math.max(2.5, Math.abs(series.current.vBarMeters) / 1000);
+  let maxR = Math.max(1.2, Math.abs(series.current.rBarMeters) / 1000);
+  for (const pt of series.futurePoints) {
+    maxV = Math.max(maxV, Math.abs(pt.vBarMeters) / 1000);
+    maxR = Math.max(maxR, Math.abs(pt.rBarMeters) / 1000);
+  }
+  for (const pt of series.pastPoints) {
+    maxV = Math.max(maxV, Math.abs(pt.vBarMeters) / 1000);
+    maxR = Math.max(maxR, Math.abs(pt.rBarMeters) / 1000);
+  }
+  // Preserve true 1:1 geometry so a 2:1 Football ellipse looks truly 2:1!
+  return clampRpoHalfSpanKm(Math.max(maxV * 1.18, maxR * 1.25 * safeAspect, 3.0));
 }
 
 function formatAxisKm(km: number): string {
   const abs = Math.abs(km);
-  if (abs === 0) return '0';
+  if (abs < 1e-6) return '0';
   if (abs < 1) return `${Math.round(km * 1000)}m`;
   if (abs < 10) return `${km.toFixed(1)}k`;
   return `${Math.round(km)}k`;
@@ -21,12 +66,20 @@ function formatAxisKm(km: number): string {
  * Horizontal = V-Bar (+Along-Track ahead, -Behind), Vertical = R-Bar (+Radial above, -Below).
  * Includes NASA Approach Ellipsoid (4 km x 2 km), Keep-Out Sphere (200 m), past/future arcs,
  * maneuver node diamonds, closest-approach point, and instantaneous chaser velocity arrow.
+ * Returns the active half-width in km and pixels-per-km so callers can drive smooth wheel zoom & pan.
  */
 export function renderRelativeMotionCanvas(
   canvas: HTMLCanvasElement,
   params: RelativePlotRenderParams
-): void {
-  const { theme, series, manualHalfSpanKm, showSafetyZones } = params;
+): { halfVKm: number; pxPerKm: number; aspect: number } | null {
+  const {
+    theme,
+    series,
+    manualHalfSpanKm,
+    autoMode = 'full',
+    panCenterKm = [0, 0],
+    showSafetyZones,
+  } = params;
   const rect = canvas.getBoundingClientRect();
   const cssW = Math.max(200, Math.floor(rect.width));
   const cssH = Math.max(120, Math.floor(rect.height));
@@ -38,7 +91,7 @@ export function renderRelativeMotionCanvas(
   }
 
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return null;
 
   ctx.save();
   ctx.scale(dpr, dpr);
@@ -66,29 +119,19 @@ export function renderRelativeMotionCanvas(
   const plotH = Math.max(50, cssH - padT - padB);
   const aspect = plotW / plotH;
 
-  // Determine symmetric V-Bar / R-Bar bounds around Target (0, 0) preserving 1:1 physical aspect ratio!
-  let halfVKm: number;
-  if (manualHalfSpanKm !== null) {
-    halfVKm = manualHalfSpanKm;
-  } else {
-    let maxV = Math.max(2.5, Math.abs(series.current.vBarMeters) / 1000);
-    let maxR = Math.max(1.2, Math.abs(series.current.rBarMeters) / 1000);
-    for (const pt of series.futurePoints) {
-      maxV = Math.max(maxV, Math.abs(pt.vBarMeters) / 1000);
-      maxR = Math.max(maxR, Math.abs(pt.rBarMeters) / 1000);
-    }
-    for (const pt of series.pastPoints) {
-      maxV = Math.max(maxV, Math.abs(pt.vBarMeters) / 1000);
-      maxR = Math.max(maxR, Math.abs(pt.rBarMeters) / 1000);
-    }
-    // Preserve true 1:1 geometry so a 2:1 Football ellipse looks truly 2:1!
-    halfVKm = Math.max(maxV * 1.18, maxR * 1.25 * aspect, 3.0);
-  }
+  // Determine V-Bar / R-Bar bounds around panCenterKm preserving 1:1 physical aspect ratio!
+  const halfVKm =
+    manualHalfSpanKm !== null
+      ? clampRpoHalfSpanKm(manualHalfSpanKm)
+      : computeAutoHalfSpanKm(series, aspect, autoMode);
   const halfRKm = halfVKm / aspect;
 
-  const cx = padL + plotW * 0.5;
-  const cy = padT + plotH * 0.5;
+  const panVKm = panCenterKm[0] ?? 0;
+  const panRKm = panCenterKm[1] ?? 0;
   const pxPerKm = plotW / (2 * halfVKm);
+  // Screen pixel position of Target origin (0, 0) shifted by pan center
+  const cx = padL + plotW * 0.5 - panVKm * pxPerKm;
+  const cy = padT + plotH * 0.5 + panRKm * pxPerKm;
 
   const toX = (vBarMeters: number) => cx + (vBarMeters / 1000) * pxPerKm;
   const toY = (rBarMeters: number) => cy - (rBarMeters / 1000) * pxPerKm;
@@ -105,15 +148,20 @@ export function renderRelativeMotionCanvas(
   const normStep = rawStep / mag;
   const stepKm = (normStep < 1.5 ? 1 : normStep < 3.5 ? 2 : normStep < 7.5 ? 5 : 10) * mag;
 
+  const vMinKm = panVKm - halfVKm;
+  const vMaxKm = panVKm + halfVKm;
+  const rMinKm = panRKm - halfRKm;
+  const rMaxKm = panRKm + halfRKm;
+
   ctx.strokeStyle = gridColor;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let v = -Math.ceil(halfVKm / stepKm) * stepKm; v <= halfVKm; v += stepKm) {
+  for (let v = Math.floor(vMinKm / stepKm) * stepKm; v <= vMaxKm + stepKm * 0.5; v += stepKm) {
     const x = cx + v * pxPerKm;
     ctx.moveTo(x, padT);
     ctx.lineTo(x, padT + plotH);
   }
-  for (let r = -Math.ceil(halfRKm / stepKm) * stepKm; r <= halfRKm; r += stepKm) {
+  for (let r = Math.floor(rMinKm / stepKm) * stepKm; r <= rMaxKm + stepKm * 0.5; r += stepKm) {
     const y = cy - r * pxPerKm;
     ctx.moveTo(padL, y);
     ctx.lineTo(padL + plotW, y);
@@ -124,10 +172,14 @@ export function renderRelativeMotionCanvas(
   ctx.strokeStyle = axisColor;
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.moveTo(padL, cy);
-  ctx.lineTo(padL + plotW, cy);
-  ctx.moveTo(cx, padT);
-  ctx.lineTo(cx, padT + plotH);
+  if (cy >= padT && cy <= padT + plotH) {
+    ctx.moveTo(padL, cy);
+    ctx.lineTo(padL + plotW, cy);
+  }
+  if (cx >= padL && cx <= padL + plotW) {
+    ctx.moveTo(cx, padT);
+    ctx.lineTo(cx, padT + plotH);
+  }
   ctx.stroke();
 
   // NASA ISS Safety Envelopes (Approach Ellipsoid 4 km x 2 km & Keep-Out Sphere 200 m)
@@ -292,14 +344,14 @@ export function renderRelativeMotionCanvas(
   ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  for (let v = -Math.ceil(halfVKm / stepKm) * stepKm; v <= halfVKm; v += stepKm) {
+  for (let v = Math.floor(vMinKm / stepKm) * stepKm; v <= vMaxKm + stepKm * 0.5; v += stepKm) {
     const x = cx + v * pxPerKm;
     if (x < padL + 14 || x > padL + plotW - 14) continue;
     ctx.fillText(formatAxisKm(v), x, padT + plotH + 4);
   }
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  for (let r = -Math.ceil(halfRKm / stepKm) * stepKm; r <= halfRKm; r += stepKm) {
+  for (let r = Math.floor(rMinKm / stepKm) * stepKm; r <= rMaxKm + stepKm * 0.5; r += stepKm) {
     const y = cy - r * pxPerKm;
     if (y < padT + 8 || y > padT + plotH - 8) continue;
     ctx.fillText(formatAxisKm(r), padL - 5, y);
@@ -315,4 +367,5 @@ export function renderRelativeMotionCanvas(
   ctx.fillText('↑ +R-Bar (Above)', padL + 6, padT + 4);
 
   ctx.restore();
+  return { halfVKm, pxPerKm, aspect };
 }
