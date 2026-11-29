@@ -164,3 +164,9 @@ npm run build
 # 10 Browser WebGL2 End-to-End Suites (Playwright + Chromium)
 npm run test:e2e
 ```
+
+---
+
+## License
+
+Licensed under the **[MIT License](./LICENSE)** — Copyright (c) 2026 Anton Kiriwas.
