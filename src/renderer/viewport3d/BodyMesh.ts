@@ -4,13 +4,19 @@ import type { CelestialBody } from '../../physics/types';
 import { primeMeridianAngle } from '../../physics/frames/transforms';
 import type { SceneThemePalette } from '../themePalette';
 import { EARTH_BORDERS_GEOJSON, EARTH_LAND_GEOJSON } from '../groundtrack/worldCoastlines';
+import { drawMoonEquirectangularSurface } from '../lunarSurface';
 
 /**
  * Generates a high-resolution equirectangular canvas texture for the central body
- * using real Natural Earth 110m coastlines & borders (for Earth), matching the 2D Ground Track 1:1.
+ * using real Natural Earth 110m coastlines & borders (for Earth) and real selenographic
+ * lunar maria & craters (for Moon), matching the 2D Ground Track 1:1.
  * Zero external image fetches -> 100% offline, instant Dark/Light diagram re-theming.
  */
-function createBodyCanvasTexture(body: CelestialBody, palette: SceneThemePalette): THREE.CanvasTexture {
+function createBodyCanvasTexture(
+  body: CelestialBody,
+  theme: 'dark' | 'light',
+  palette: SceneThemePalette
+): THREE.CanvasTexture {
   const width = 2048;
   const height = 1024;
   const canvas = document.createElement('canvas');
@@ -46,6 +52,8 @@ function createBodyCanvasTexture(body: CelestialBody, palette: SceneThemePalette
     ctx.strokeStyle = palette.bodyGrid;
     ctx.lineWidth = 0.75;
     ctx.stroke();
+  } else if (body.id === 'moon') {
+    drawMoonEquirectangularSurface(ctx, 0, 0, width, height, theme);
   }
 
   // Latitude / Longitude graticule every 30 deg
@@ -145,8 +153,10 @@ export class BodyMesh {
   ): void {
     if (this.lastTheme !== theme || this.lastBodyId !== body.id) {
       this.texture?.dispose();
-      this.texture = createBodyCanvasTexture(body, palette);
+      this.texture = createBodyCanvasTexture(body, theme, palette);
       this.material.map = this.texture;
+      this.material.roughness = body.id === 'moon' ? 0.94 : 0.78;
+      this.material.metalness = body.id === 'moon' ? 0.02 : 0.05;
       if (body.id === 'sun') {
         this.material.emissive.setHex(0xf59e0b);
         this.material.emissiveIntensity = theme === 'dark' ? 0.85 : 0.45;
