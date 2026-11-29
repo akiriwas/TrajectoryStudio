@@ -6,9 +6,15 @@ import {
   ArrowRight,
   LogOut,
   GraduationCap,
+  LocateFixed,
 } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
-import { getLessonById, GUIDED_LESSONS } from '../../scenarios/lessons/curriculum';
+import {
+  getLessonById,
+  getLessonStepTarget,
+  getLessonStepText,
+  GUIDED_LESSONS,
+} from '../../scenarios/lessons/curriculum';
 import { getBody } from '../../physics/constants/bodies';
 import type { DerivedSimulationView } from '../../state/types';
 
@@ -18,10 +24,13 @@ export const ActiveLessonCard: React.FC<{ view: DerivedSimulationView }> = ({ vi
   const markLessonCompleted = useTrajectoryStore((s) => s.markLessonCompleted);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
   const setGroundTrackOpen = useTrajectoryStore((s) => s.setGroundTrackOpen);
+  const openRelativeMotionPlot = useTrajectoryStore((s) => s.openRelativeMotionPlot);
   const applyOverlayPreset = useTrajectoryStore((s) => s.applyOverlayPreset);
   const setCameraPreset = useTrajectoryStore((s) => s.setCameraPreset);
   const setTimeWarp = useTrajectoryStore((s) => s.setTimeWarp);
   const selectNode = useTrajectoryStore((s) => s.selectNode);
+  const triggerUiSpotlight = useTrajectoryStore((s) => s.triggerUiSpotlight);
+  const clearUiSpotlight = useTrajectoryStore((s) => s.clearUiSpotlight);
 
   const [hintIdx, setHintIdx] = useState(-1);
 
@@ -31,7 +40,8 @@ export const ActiveLessonCard: React.FC<{ view: DerivedSimulationView }> = ({ vi
 
   useEffect(() => {
     setHintIdx(-1);
-  }, [doc.meta.activeLessonId]);
+    clearUiSpotlight();
+  }, [doc.meta.activeLessonId, clearUiSpotlight]);
 
   useEffect(() => {
     if (lesson && evalRes?.allPassed && !completedLessonIds.includes(lesson.id)) {
@@ -79,7 +89,9 @@ export const ActiveLessonCard: React.FC<{ view: DerivedSimulationView }> = ({ vi
     if (!nextLesson) return;
     const nextDoc = nextLesson.createDocument();
     dispatch({ type: 'LOAD_DOCUMENT', doc: nextDoc, resetTime: true });
-    if (nextLesson.workspaceDefaults.groundTrackOpen !== undefined) {
+    if (nextLesson.workspaceDefaults.openRelativePlot) {
+      openRelativeMotionPlot();
+    } else if (nextLesson.workspaceDefaults.groundTrackOpen !== undefined) {
       setGroundTrackOpen(nextLesson.workspaceDefaults.groundTrackOpen);
     }
     if (nextLesson.workspaceDefaults.overlayPreset) {
@@ -128,11 +140,36 @@ export const ActiveLessonCard: React.FC<{ view: DerivedSimulationView }> = ({ vi
         </button>
       </div>
 
-      {/* Step-by-step instructions */}
-      <ol className="mb-2.5 list-decimal space-y-1 pl-4 text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
-        {lesson.steps.map((st, idx) => (
-          <li key={idx}>{st}</li>
-        ))}
+      {/* Step-by-step instructions with on-demand "Show me" UI spotlights */}
+      <ol className="mb-2.5 list-decimal space-y-1.5 pl-4 text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+        {lesson.steps.map((st, idx) => {
+          const text = getLessonStepText(st);
+          const target = getLessonStepTarget(st);
+          return (
+            <li key={idx} className="space-y-1">
+              <span>{text}</span>
+              {target && (
+                <div>
+                  <button
+                    type="button"
+                    data-testid={`lesson-step-show-${idx}`}
+                    onClick={() => triggerUiSpotlight(target)}
+                    title={`Highlight "${target.label ?? target.testId}" on screen`}
+                    className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors hover:opacity-90"
+                    style={{
+                      borderColor: 'color-mix(in srgb, var(--accent-warning) 55%, var(--border-subtle))',
+                      background: 'color-mix(in srgb, var(--accent-warning) 10%, var(--bg-canvas))',
+                      color: 'var(--accent-warning)',
+                    }}
+                  >
+                    <LocateFixed className="h-2.5 w-2.5" />
+                    <span>Show me</span>
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ol>
 
       {/* Live Objective Checkers */}

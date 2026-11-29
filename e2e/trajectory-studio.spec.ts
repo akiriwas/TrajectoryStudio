@@ -549,4 +549,53 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('Sprint 0: runs interactive UI Tour from Top Bar and triggers on-demand Show Me lesson spotlights', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.goto('/');
+
+    // 1. Click prominent UI Tour button in Top Bar -> opens Step 1 of 8 spotlight overlay
+    await expect(page.getByTestId('btn-ui-tour')).toBeVisible();
+    await page.getByTestId('btn-ui-tour').click();
+    await expect(page.getByTestId('ui-tour-overlay')).toBeVisible();
+    await expect(page.getByTestId('ui-tour-card')).toContainText('Step 1 of 8');
+
+    // Advance to Step 3 (Left Dock) and capture visual verification screenshot
+    await page.getByTestId('ui-tour-next').click();
+    await page.getByTestId('ui-tour-next').click();
+    await expect(page.getByTestId('ui-tour-card')).toContainText('Step 3 of 8');
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: 'test-results/sprint0-ui-tour.png' });
+
+    // Step through to final step (Step 8) and click Open Lessons
+    for (let i = 0; i < 5; i++) {
+      await page.getByTestId('ui-tour-next').click();
+    }
+    await expect(page.getByTestId('ui-tour-card')).toContainText('Step 8 of 8');
+    await page.getByTestId('ui-tour-open-lessons').click();
+    await expect(page.getByTestId('ui-tour-overlay')).toBeHidden();
+    await expect(page.getByTestId('lessons-drawer')).toBeVisible();
+
+    // 2. Launch Lesson 3 (Your First Burn) -> NO auto-beacon until user clicks "Show me"!
+    await page.getByTestId('launch-lesson-3-circularize').click();
+    await expect(page.getByTestId('active-lesson-card')).toBeVisible();
+    await expect(page.getByTestId('ui-spotlight-beacon')).toBeHidden();
+
+    // Click "Show me" on Step 1 -> auto-switches Left Dock to Maneuvers & spotlights "+ Ap"!
+    await page.getByTestId('lesson-step-show-0').click();
+    await expect(page.getByTestId('ui-spotlight-beacon')).toBeVisible();
+    await expect(page.getByTestId('ui-spotlight-beacon')).toContainText('+ Ap Burn Button');
+    await expect(page.getByTestId('add-node-apoapsis')).toBeVisible();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: 'test-results/sprint0-show-me-beacon.png' });
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

@@ -14,6 +14,8 @@ import { EducatorBuilderDrawer } from './ui/drawers/EducatorBuilderDrawer';
 import { ShareModal } from './ui/drawers/ShareModal';
 import { PresetsTleDrawer } from './ui/drawers/PresetsTleDrawer';
 import { AboutModal } from './ui/drawers/AboutModal';
+import { UiTourOverlay } from './ui/onboarding/UiTourOverlay';
+import { UiSpotlightBeacon } from './ui/onboarding/UiSpotlightBeacon';
 import { numericalWorkerClient } from './workers/workerClient';
 import { getBody } from './physics/constants/bodies';
 import { stateVectorToElements } from './physics/kepler/coe';
@@ -357,6 +359,8 @@ export const App: React.FC = () => {
       <PresetsTleDrawer />
       <ShareModal />
       <AboutModal />
+      <UiTourOverlay />
+      <UiSpotlightBeacon />
     </div>
   );
 };

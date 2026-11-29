@@ -66,7 +66,10 @@ export const OverlayMenu: React.FC = () => {
       : getGroundStationById(activeStationId)?.shortName ?? 'Track';
 
   return (
-    <div className="pointer-events-auto absolute left-3 top-3 z-20 flex flex-wrap items-center gap-2">
+    <div
+      data-testid="viewport-camera-bar"
+      className="pointer-events-auto absolute left-3 top-3 z-20 flex flex-wrap items-center gap-2"
+    >
       {/* Camera Presets Pill */}
       <div
         className="flex items-center gap-1 rounded-lg border p-1 shadow-md backdrop-blur"

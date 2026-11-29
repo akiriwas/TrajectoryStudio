@@ -3,7 +3,23 @@ import type {
   CameraPresetId,
   DerivedSimulationView,
   SimulationDocument,
+  UiSpotlightTarget,
 } from '../../state/types';
+
+export type LessonStep =
+  | string
+  | {
+      readonly text: string;
+      readonly uiTarget?: UiSpotlightTarget;
+    };
+
+export function getLessonStepText(step: LessonStep): string {
+  return typeof step === 'string' ? step : step.text;
+}
+
+export function getLessonStepTarget(step: LessonStep): UiSpotlightTarget | undefined {
+  return typeof step === 'string' ? undefined : step.uiTarget;
+}
 import { CELESTIAL_BODIES, DEG_TO_RAD, RAD_TO_DEG } from '../../physics/constants/bodies';
 import { elementsToStateVector } from '../../physics/kepler/coe';
 import { propagateUniversal } from '../../physics/kepler/universal';
@@ -32,7 +48,7 @@ export interface LessonDefinition {
   readonly title: string;
   readonly difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
   readonly summary: string;
-  readonly steps: readonly string[];
+  readonly steps: readonly LessonStep[];
   readonly hints: readonly string[];
   /** Applied on lesson launch; NEVER overrides accessibility/theme preferences (Round-2 Fix #5) */
   readonly workspaceDefaults: {
@@ -67,9 +83,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Beginner',
     summary: 'Stretch a circular orbit into a target ellipse and observe Kepler’s 2nd Law.',
     steps: [
-      'Adjust Semi-Major Axis (a) to 14,000 km to match the violet target orbit’s size.',
-      'Increase Eccentricity (e) to 0.40 so your Periapsis and Apoapsis align with the target.',
-      'Press Space to watch speed surge near Periapsis and slow near Apoapsis!',
+      {
+        text: 'Adjust Semi-Major Axis (a) to 14,000 km to match the violet target orbit’s size.',
+        uiTarget: { testId: 'slider-coe-a', label: 'Semi-Major Axis (a)', requireLeftTab: 'coe' },
+      },
+      {
+        text: 'Increase Eccentricity (e) to 0.40 so your Periapsis and Apoapsis align with the target.',
+        uiTarget: { testId: 'slider-coe-e', label: 'Eccentricity (e)', requireLeftTab: 'coe' },
+      },
+      {
+        text: 'Press Space to watch speed surge near Periapsis and slow near Apoapsis!',
+        uiTarget: { testId: 'playback-bar', label: 'Play / Time Warp' },
+      },
     ],
     hints: [
       'Hover over the "a" and "e" sliders to see how they spotlight the Line of Apsides.',
@@ -149,9 +174,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Beginner',
     summary: 'Master the 3 Euler angles that orient any orbital plane in 3D space.',
     steps: [
-      'Raise Inclination (i) from 0° to 45° to tilt the orbit out of the equatorial plane.',
-      'Swivel RAAN (Ω) to 90° to rotate the Ascending Node around Earth’s spin axis.',
-      'Spin Argument of Periapsis (ω) to 60° so Periapsis matches the violet target orbit.',
+      {
+        text: 'Raise Inclination (i) from 0° to 45° to tilt the orbit out of the equatorial plane.',
+        uiTarget: { testId: 'slider-coe-i', label: 'Inclination (i)', requireLeftTab: 'coe' },
+      },
+      {
+        text: 'Swivel RAAN (Ω) to 90° to rotate the Ascending Node around Earth’s spin axis.',
+        uiTarget: { testId: 'slider-coe-raan', label: 'Asc. Node / RAAN (Ω)', requireLeftTab: 'coe' },
+      },
+      {
+        text: 'Spin Argument of Periapsis (ω) to 60° so Periapsis matches the violet target orbit.',
+        uiTarget: { testId: 'slider-coe-argp', label: 'Arg. of Periapsis (ω)', requireLeftTab: 'coe' },
+      },
     ],
     hints: [
       'Tilt i > 0° first! When i = 0°, the orbit is equatorial and Ω cannot twist it in 3D.',
@@ -239,9 +273,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Beginner',
     summary: 'Use a KSP-style Prograde maneuver node at Apoapsis to turn an ellipse into a circle.',
     steps: [
-      'Direct COE sliders are locked—switch to the Maneuvers tab and click "+ Ap" to place a burn at Apoapsis.',
-      'Drag the green Prograde handle (or Prograde slider) outward until Periapsis rises to match Apoapsis (6,000 km).',
-      'Keep Eccentricity below 0.02 and Δv within 1,400 m/s.',
+      {
+        text: 'Direct COE sliders are locked—switch to the Maneuvers tab and click "+ Ap" to place a burn at Apoapsis.',
+        uiTarget: { testId: 'add-node-apoapsis', label: '+ Ap Burn Button', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Drag the green Prograde handle (or Prograde slider) outward until Periapsis rises to match Apoapsis (6,000 km).',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde Δv Slider', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Keep Eccentricity below 0.02 and Δv within 1,400 m/s.',
+        uiTarget: { testId: 'total-dv-readout', label: 'Total Δv Budget', requireLeftTab: 'maneuvers' },
+      },
     ],
     hints: [
       'Remember: burning Prograde raises the OPPOSITE side of your orbit!',
@@ -324,9 +367,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Intermediate',
     summary: 'Chain two sequential burns to transfer efficiently from 400 km LEO to 35,786 km Geostationary Orbit.',
     steps: [
-      'Click "+ Now" in Maneuvers to add Burn #1 in LEO, and fire Prograde (~2,425 m/s) until transfer Apoapsis reaches 35,786 km.',
-      'Click "+ Ap" to chain Burn #2 at the transfer ellipse’s Apoapsis!',
-      'Fire Prograde (~1,467 m/s) at Burn #2 until your final orbit circularizes on the violet GEO ring.',
+      {
+        text: 'Click "+ Now" in Maneuvers to add Burn #1 in LEO, and fire Prograde (~2,425 m/s) until transfer Apoapsis reaches 35,786 km.',
+        uiTarget: { testId: 'add-node-now', label: '+ Now Burn Button', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Click "+ Ap" to chain Burn #2 at the transfer ellipse’s Apoapsis!',
+        uiTarget: { testId: 'add-node-apoapsis', label: '+ Ap Burn Button', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Fire Prograde (~1,467 m/s) at Burn #2 until your final orbit circularizes on the violet GEO ring.',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde Δv Slider', requireLeftTab: 'maneuvers' },
+      },
     ],
     hints: [
       'Clicking "+ Ap" after Burn #1 automatically places Burn #2 at the post-burn transfer Apoapsis.',
@@ -416,9 +468,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Intermediate',
     summary: 'Discover why tilting an orbit at Apoapsis costs a fraction of the fuel needed at Periapsis.',
     steps: [
-      'First try placing a Normal burn at Periapsis ("+ Pe")—notice how huge the Δv is because speed is ~9.4 km/s!',
-      'Delete that burn, place a burn at Apoapsis ("+ Ap") where speed is lowest (~2.5 km/s).',
-      'Use Normal (+ slight Retrograde to keep speed constant) to tilt to i = 25° ± 2° using ≤ 1,500 m/s Δv!',
+      {
+        text: 'First try placing a Normal burn at Periapsis ("+ Pe")—notice how huge the Δv is because speed is ~9.4 km/s!',
+        uiTarget: { testId: 'add-node-periapsis', label: '+ Pe Burn Button', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Delete that burn, place a burn at Apoapsis ("+ Ap") where speed is lowest (~2.5 km/s).',
+        uiTarget: { testId: 'add-node-apoapsis', label: '+ Ap Burn Button', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Use Normal (+ slight Retrograde to keep speed constant) to tilt to i = 25° ± 2° using ≤ 1,500 m/s Δv!',
+        uiTarget: { testId: 'slider-mn-normal', label: 'Normal Δv Slider', requireLeftTab: 'maneuvers' },
+      },
     ],
     hints: [
       'Plane change cost is Δv = 2v·sin(Δi/2). At Ap, v is nearly 4× slower than at Pe!',
@@ -494,9 +555,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Intermediate',
     summary: 'Watch the 2D Ground Track collapse from a sinusoidal wave into a figure-8 and finally a stationary dot!',
     steps: [
-      'Notice the 2D Ground Track drawer opened below—your sinusoidal track drifts westward each orbit.',
-      'Set Semi-Major Axis (a) to 42,164 km so your orbital period matches Earth’s 23h 56m sidereal day (watch the wave become a figure-8!).',
-      'Set Eccentricity (e) → 0 and Inclination (i) → 0° so the figure-8 collapses into a single stationary Geostationary dot!',
+      {
+        text: 'Notice the 2D Ground Track drawer opened below—your sinusoidal track drifts westward each orbit.',
+        uiTarget: { testId: 'ground-track-panel', label: '2D Ground Track Map', openBottomTab: 'ground_track' },
+      },
+      {
+        text: 'Set Semi-Major Axis (a) to 42,164 km so your orbital period matches Earth’s 23h 56m sidereal day (watch the wave become a figure-8!).',
+        uiTarget: { testId: 'slider-coe-a', label: 'Semi-Major Axis (a)', requireLeftTab: 'coe' },
+      },
+      {
+        text: 'Set Eccentricity (e) → 0 and Inclination (i) → 0° so the figure-8 collapses into a single stationary Geostationary dot!',
+        uiTarget: { testId: 'slider-coe-i', label: 'Inclination (i)', requireLeftTab: 'coe' },
+      },
     ],
     hints: [
       'Geostationary radius is a = (μ / ω_Earth²)^(1/3) ≈ 42,164 km.',
@@ -569,9 +639,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Intermediate',
     summary: 'Slow down to speed up! Drop into a smaller, faster phasing orbit to catch a moving target spacecraft ahead of you.',
     steps: [
-      'A violet moving target spacecraft is 30° ahead of you in the exact same 10,000 km circular orbit!',
-      'Add a burn ("+ Now") and fire RETROGRADE (around −185 m/s) to drop into a smaller, shorter-period phasing ellipse.',
-      'Watch the violet Target Closest Approach readout drop below 350 km as you catch up on the next pass!',
+      {
+        text: 'A violet moving target spacecraft is 30° ahead of you in the exact same 10,000 km circular orbit!',
+        uiTarget: { testId: 'rendezvous-card', label: 'Rendezvous & Intercept Card', requireRightTab: 'intuition' },
+      },
+      {
+        text: 'Add a burn ("+ Now") and fire RETROGRADE (around −185 m/s) to drop into a smaller, shorter-period phasing ellipse.',
+        uiTarget: { testId: 'add-node-now', label: '+ Now Burn Button', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Watch the violet Target Closest Approach readout drop below 350 km as you catch up on the next pass!',
+        uiTarget: { testId: 'rpo-ca-distance', label: 'Closest Approach Distance', requireRightTab: 'intuition' },
+      },
     ],
     hints: [
       'Paradox of orbital mechanics: to catch something ahead of you in the same orbit, burn RETROGRADE to drop lower (shorter period = faster lap!).',
@@ -658,9 +737,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Advanced',
     summary: 'Harness Earth’s equatorial bulge (J₂) to precess your orbital plane eastward by exactly +0.986°/day (360°/year).',
     steps: [
-      'You are in a 700 km circular LEO under numerical J₂ RK45 gravity, starting prograde at i = 70° (notice Ω̇ is negative — drifting westward!).',
-      'Slowly drag Inclination (i) past 90° (polar, where Ω̇ = 0°/day) into a retrograde tilt so J₂ pushes the Line of Nodes eastward.',
-      'Fine-tune Inclination until Nodal Drift (Ω̇) matches Earth’s solar rate: +0.986 ± 0.060 °/day!',
+      {
+        text: 'You are in a 700 km circular LEO under numerical J₂ RK45 gravity, starting prograde at i = 70° (notice Ω̇ is negative — drifting westward!).',
+        uiTarget: { testId: 'j2-precession-card', label: 'J₂ Nodal Drift (Ω̇) Card', requireRightTab: 'intuition' },
+      },
+      {
+        text: 'Slowly drag Inclination (i) past 90° (polar, where Ω̇ = 0°/day) into a retrograde tilt so J₂ pushes the Line of Nodes eastward.',
+        uiTarget: { testId: 'slider-coe-i', label: 'Inclination (i) Slider', requireLeftTab: 'coe' },
+      },
+      {
+        text: 'Fine-tune Inclination until Nodal Drift (Ω̇) matches Earth’s solar rate: +0.986 ± 0.060 °/day!',
+        uiTarget: { testId: 'j2-precession-card', label: 'Target Ω̇ = +0.986 °/day', requireRightTab: 'intuition' },
+      },
     ],
     hints: [
       'Because Ω̇ ∝ −cos(i), prograde orbits (i < 90°) drift westward (Ω̇ < 0), polar orbits (i = 90°) have zero drift, and retrograde orbits (i > 90°) drift eastward (Ω̇ > 0)!',
@@ -754,9 +842,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Advanced',
     summary: 'Execute a precision mid-course correction burn to dive into the Moon’s SOI and harness a free lunar slingshot!',
     steps: [
-      'A pre-placed Mid-Course Correction (MCC) node is waiting on your outbound leg—your current trajectory misses the Moon’s SOI.',
-      'Open the Maneuvers tab (or drag the green Prograde handle in 3D) and adjust Prograde Δv until an emerald Moon SOI encounter appears!',
-      'Steer the flyby to a clean periapsis (500–8,000 km alt above Moon) with Turning Angle δ ≥ 40° using ≤ 200 m/s Δv.',
+      {
+        text: 'A pre-placed Mid-Course Correction (MCC) node is waiting on your outbound leg—your current trajectory misses the Moon’s SOI.',
+        uiTarget: { testId: 'tab-maneuvers', label: 'Maneuvers Tab', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Open the Maneuvers tab (or drag the green Prograde handle in 3D) and adjust Prograde Δv until an emerald Moon SOI encounter appears!',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde Δv Slider', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Steer the flyby to a clean periapsis (500–8,000 km alt above Moon) with Turning Angle δ ≥ 40° using ≤ 200 m/s Δv.',
+        uiTarget: { testId: 'patched-conics-card', label: 'Patched Conics Flyby Card', requireRightTab: 'intuition' },
+      },
     ],
     hints: [
       'Because this burn happens days before arrival, a tiny ~50–150 m/s Prograde adjustment shifts your lunar arrival by tens of thousands of kilometers!',
@@ -867,9 +964,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Advanced',
     summary: 'Spend a tiny deep-space correction burn weeks ahead of arrival to harvest > 2 km/s of free gravity-assist Δv at Mars!',
     steps: [
-      'You are cruising in Heliocentric Ecliptic J2000 space toward Mars, but a small trajectory error causes you to miss Mars’s SOI.',
-      'Select the pre-placed Deep Space Maneuver (DSM) node and dial in Prograde Δv (≤ 150 m/s) to aim straight into Mars’s SOI!',
-      'Achieve a safe Mars hyperbolic flyby (500–12,000 km alt) delivering Gravity Assist Δv ≥ 1.80 km/s—over 20× the fuel you spent!',
+      {
+        text: 'You are cruising in Heliocentric Ecliptic J2000 space toward Mars, but a small trajectory error causes you to miss Mars’s SOI.',
+        uiTarget: { testId: 'focus-body-bar', label: 'Solar System Body Focus' },
+      },
+      {
+        text: 'Select the pre-placed Deep Space Maneuver (DSM) node and dial in Prograde Δv (≤ 150 m/s) to aim straight into Mars’s SOI!',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde Δv Slider', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Achieve a safe Mars hyperbolic flyby (500–12,000 km alt) delivering Gravity Assist Δv ≥ 1.80 km/s—over 20× the fuel you spent!',
+        uiTarget: { testId: 'patched-conics-card', label: 'Mars Gravity Assist Card', requireRightTab: 'intuition' },
+      },
     ],
     hints: [
       'Interplanetary leverage: a tiny ~75 m/s burn 100 days before arrival shifts your Mars flyby by millions of kilometers!',
@@ -981,9 +1087,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Advanced',
     summary: 'Discover why the triangular Lagrange points L₄ & L₅ (60° ahead/behind the Moon) form natural gravitational sanctuaries!',
     steps: [
-      'You are in the Idealized Earth–Moon CR3BP Co-Rotating Frame at lunar orbital radius (384,400 km), starting just 20° ahead of the Moon—notice how the Moon’s gravity violently scatters your path!',
-      'Drag True Anomaly (ν) forward along the Moon’s orbit toward the green L₄ equilateral triangle marker (60° ahead of the Moon).',
-      'Park inside the L₄ (or L₅ at 300°) Trojan equilibrium zone until your distance to L₄/L₅ drops below 35,000 km and your trajectory calms into a stable tadpole libration!',
+      {
+        text: 'You are in the Idealized Earth–Moon CR3BP Co-Rotating Frame at lunar orbital radius (384,400 km), starting just 20° ahead of the Moon—notice how the Moon’s gravity violently scatters your path!',
+        uiTarget: { testId: 'frame-toggle-bar', label: 'Co-Rotating / Inertial Frame' },
+      },
+      {
+        text: 'Drag True Anomaly (ν) forward along the Moon’s orbit toward the green L₄ equilateral triangle marker (60° ahead of the Moon).',
+        uiTarget: { testId: 'slider-coe-nu', label: 'True Anomaly (ν) Slider', requireLeftTab: 'coe' },
+      },
+      {
+        text: 'Park inside the L₄ (or L₅ at 300°) Trojan equilibrium zone until your distance to L₄/L₅ drops below 35,000 km and your trajectory calms into a stable tadpole libration!',
+        uiTarget: { testId: 'cr3bp-jacobi-card', label: 'CR3BP Jacobi & Lagrange Card', requireRightTab: 'intuition' },
+      },
     ],
     hints: [
       'The equilateral Lagrange points L₄ and L₅ sit exactly 60° ahead (ν = 60°) and 60° behind (ν = 300°) the Moon at the Moon’s orbital radius!',
@@ -1072,9 +1187,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Advanced',
     summary: 'Rescue a 225 km Very Low Earth Orbit satellite from imminent atmospheric re-entry by reboosting into a stable LEO altitude!',
     steps: [
-      'Your spacecraft starts at 225 km altitude under numerical J₂ + US Standard Atmosphere 1976 drag—notice the red RE-ENTRY PREDICTED warning and >20 km/day orbital decay!',
-      'Drag Semi-Major Axis (a) upward to raise your satellite out of the dense lower thermosphere (try ≥ 400 km altitude, like the ISS at 420 km).',
-      'Watch atmospheric density ρ(h) plummet exponentially until Periapsis Alt ≥ 400 km, decay drops below 1.0 km/day, and the re-entry alert clears!',
+      {
+        text: 'Your spacecraft starts at 225 km altitude under numerical J₂ + US Standard Atmosphere 1976 drag—notice the red RE-ENTRY PREDICTED warning and >20 km/day orbital decay!',
+        uiTarget: { testId: 'drag-decay-card', label: 'Atmospheric Drag & Decay Card', requireRightTab: 'intuition' },
+      },
+      {
+        text: 'Drag Semi-Major Axis (a) upward to raise your satellite out of the dense lower thermosphere (try ≥ 400 km altitude, like the ISS at 420 km).',
+        uiTarget: { testId: 'slider-coe-a', label: 'Semi-Major Axis (a) Slider', requireLeftTab: 'coe' },
+      },
+      {
+        text: 'Watch atmospheric density ρ(h) plummet exponentially until Periapsis Alt ≥ 400 km, decay drops below 1.0 km/day, and the re-entry alert clears!',
+        uiTarget: { testId: 'drag-status-badge', label: 'Drag Stability Status', requireRightTab: 'intuition' },
+      },
     ],
     hints: [
       'Atmospheric density decays exponentially with altitude (ρ ∝ e^(−h/H)). Doubling altitude from 225 km to 450 km cuts drag by nearly 100×!',
@@ -1168,9 +1292,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Advanced',
     summary: 'Fire your Service Propulsion System behind the Moon in 111 km Low Lunar Orbit to escape lunar gravity and return safely to Earth!',
     steps: [
-      'You are trapped in a circular 111 km Low Lunar Orbit inside the Moon’s Sphere of Influence, with a pre-placed "TEI Burn @ Far Side" node ready.',
-      'Open the Maneuvers tab and dial Prograde Δv upward (~+850 to +1,000 m/s) to break free of the Moon’s gravity along the Moon’s trailing direction!',
-      'Escape the Moon’s SOI into an Earth-return segment whose Earth Perigee drops below 4,000 km altitude while keeping total Δv ≤ 1,300 m/s.',
+      {
+        text: 'You are trapped in a circular 111 km Low Lunar Orbit inside the Moon’s Sphere of Influence, with a pre-placed "TEI Burn @ Far Side" node ready.',
+        uiTarget: { testId: 'focus-body-bar', label: 'Earth / Moon Focus Switch' },
+      },
+      {
+        text: 'Open the Maneuvers tab and dial Prograde Δv upward (~+850 to +1,000 m/s) to break free of the Moon’s gravity along the Moon’s trailing direction!',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde Δv Slider', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Escape the Moon’s SOI into an Earth-return segment whose Earth Perigee drops below 4,000 km altitude while keeping total Δv ≤ 1,300 m/s.',
+        uiTarget: { testId: 'patched-conics-card', label: 'Patched Conics SOI Card', requireRightTab: 'intuition' },
+      },
     ],
     hints: [
       'To fall back toward Earth, you must exit the Moon’s SOI moving OPPOSITE the Moon’s orbital velocity around Earth—which happens naturally when you burn Prograde on the lunar far side!',
@@ -1255,9 +1388,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Advanced',
     summary: 'Undock Orion from Blue Moon (440 km) and execute a 2-burn Hohmann descent & braking maneuver to dock with SpaceX Starship HLS (381 km) at 33° inclination!',
     steps: [
-      'You are in Orion at 440 km LEO (i = 33°) just after undocking from Blue Moon. SpaceX Starship V3 HLS orbits 59 km lower at 381 km!',
-      'Open the Maneuvers tab: select the pre-placed "Phase 2 De-Boost" node and dial Retrograde (negative Prograde, ~−17 m/s) until Orion’s perigee touches Starship’s 381 km orbit and Closest Approach drops below 5 km!',
-      'Add a 2nd braking burn at Closest Approach ("+ Pe" or click the post-burn orbit) and fire Retrograde (~−17 m/s) to match Starship’s velocity (< 10 m/s) within a 120 m/s Δv budget!',
+      {
+        text: 'You are in Orion at 440 km LEO (i = 33°) just after undocking from Blue Moon. SpaceX Starship V3 HLS orbits 59 km lower at 381 km!',
+        uiTarget: { testId: 'rendezvous-card', label: 'Rendezvous & Intercept Card', requireRightTab: 'intuition' },
+      },
+      {
+        text: 'Open the Maneuvers tab: select the pre-placed "Phase 2 De-Boost" node and dial Retrograde (negative Prograde, ~−17 m/s) until Orion’s perigee touches Starship’s 381 km orbit and Closest Approach drops below 5 km!',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde / Retrograde Slider', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Add a 2nd braking burn at Closest Approach ("+ Pe" or click the post-burn orbit) and fire Retrograde (~−17 m/s) to match Starship’s velocity (< 10 m/s) within a 120 m/s Δv budget!',
+        uiTarget: { testId: 'add-node-periapsis', label: '+ Pe Braking Burn Button', requireLeftTab: 'maneuvers' },
+      },
     ],
     hints: [
       'Because Starship is 59 km LOWER than Orion, a 2-burn Hohmann descent uses two small Retrograde burns: Burn #1 (~−16.8 m/s at T+5m) drops your perigee to 381 km, and Burn #2 (~−16.9 m/s at 381 km perigee, ~46.4 min later) circularizes right onto Starship!',
@@ -1394,9 +1536,18 @@ export const GUIDED_LESSONS: readonly LessonDefinition[] = [
     difficulty: 'Advanced',
     summary: 'Discover why tapping the brakes (Retrograde!) moves you FORWARD toward a space station in the V-Bar / R-Bar relative motion plot!',
     steps: [
-      'You are station-keeping 8.0 km behind a 420 km LEO station on the V-Bar (notice the yellow dot sitting still at V = −8.0 km, R = 0 in the bottom V-Bar / R-Bar plot!).',
-      'Open Maneuvers and select the pre-placed "V-Bar Hop Burn" node. First try adding +1 m/s Prograde (toward the station!)—watch in shock as your trajectory arcs UP and BACKWARD away from the station!',
-      'Now reverse course: dial a gentle RETROGRADE burn (negative Prograde, e.g. −0.5 m/s) or Radial-In hop to close within < 1.5 km of the station using ≤ 15 m/s Δv!',
+      {
+        text: 'You are station-keeping 8.0 km behind a 420 km LEO station on the V-Bar (notice the yellow dot sitting still at V = −8.0 km, R = 0 in the bottom V-Bar / R-Bar plot!).',
+        uiTarget: { testId: 'relative-motion-canvas', label: 'V-Bar / R-Bar Plot', openBottomTab: 'relative_motion' },
+      },
+      {
+        text: 'Open Maneuvers and select the pre-placed "V-Bar Hop Burn" node. First try adding +1 m/s Prograde (toward the station!)—watch in shock as your trajectory arcs UP and BACKWARD away from the station!',
+        uiTarget: { testId: 'slider-mn-prograde', label: 'Prograde / Retrograde Slider', requireLeftTab: 'maneuvers' },
+      },
+      {
+        text: 'Now reverse course: dial a gentle RETROGRADE burn (negative Prograde, e.g. −0.5 m/s) or Radial-In hop to close within < 1.5 km of the station using ≤ 15 m/s Δv!',
+        uiTarget: { testId: 'rpo-ca-distance', label: 'Closest Approach Readout', requireRightTab: 'intuition' },
+      },
     ],
     hints: [
       'Orbital mechanics paradox: firing Retrograde drops your orbit slightly lower, making your orbital period shorter so you loop underneath the station and arrive right at V-Bar = 0 one orbit later!',

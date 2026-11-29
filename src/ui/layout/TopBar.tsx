@@ -14,6 +14,7 @@ import {
   Satellite,
   Sparkles,
   Info,
+  Compass,
 } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 
@@ -25,6 +26,7 @@ export const TopBar: React.FC = () => {
   const presentationMode = useTrajectoryStore((s) => s.viewport.presentationMode);
   const groundTrackOpen = useTrajectoryStore((s) => s.viewport.groundTrackOpen);
   const activeDrawer = useTrajectoryStore((s) => s.viewport.activeDrawer);
+  const uiTourActive = useTrajectoryStore((s) => s.viewport.uiTourStepIndex !== null);
   const canUndo = useTrajectoryStore((s) => s.undoStack.length > 0);
   const canRedo = useTrajectoryStore((s) => s.redoStack.length > 0);
   const undo = useTrajectoryStore((s) => s.undo);
@@ -33,6 +35,7 @@ export const TopBar: React.FC = () => {
   const togglePresentationMode = useTrajectoryStore((s) => s.togglePresentationMode);
   const toggleGroundTrack = useTrajectoryStore((s) => s.toggleGroundTrack);
   const setActiveDrawer = useTrajectoryStore((s) => s.setActiveDrawer);
+  const startUiTour = useTrajectoryStore((s) => s.startUiTour);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
 
   const toggleDrawer = (drawer: 'lessons' | 'educator' | 'presets' | 'share' | 'about') => {
@@ -147,6 +150,25 @@ export const TopBar: React.FC = () => {
 
         <button
           type="button"
+          onClick={startUiTour}
+          aria-pressed={uiTourActive}
+          data-testid="btn-ui-tour"
+          title="Take a 60-second interactive UI Tour of TrajectoryStudio"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition-colors"
+          style={{
+            borderColor: 'var(--accent-primary)',
+            background: uiTourActive
+              ? 'var(--accent-primary)'
+              : 'color-mix(in srgb, var(--accent-primary) 16%, var(--surface-elevated))',
+            color: uiTourActive ? '#070b14' : 'var(--accent-primary)',
+          }}
+        >
+          <Compass className="h-3.5 w-3.5" />
+          <span>UI Tour</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => toggleDrawer('lessons')}
           aria-pressed={activeDrawer === 'lessons'}
           data-testid="btn-lessons"
@@ -211,6 +233,7 @@ export const TopBar: React.FC = () => {
           type="button"
           onClick={toggleGroundTrack}
           aria-pressed={groundTrackOpen}
+          data-testid="btn-ground-track"
           title="Toggle Synchronized 2D Ground Track Map (G)"
           className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors"
           style={{

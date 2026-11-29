@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, CheckCircle2, GraduationCap, Play, Lock } from 'lucide-react';
+import { X, CheckCircle2, GraduationCap, Play, Lock, Compass } from 'lucide-react';
 import { useTrajectoryStore } from '../../state/store';
 import { GUIDED_LESSONS, type LessonDefinition } from '../../scenarios/lessons/curriculum';
 
@@ -8,6 +8,7 @@ export const LessonsDrawer: React.FC = () => {
   const activeLessonId = useTrajectoryStore((s) => s.doc.meta.activeLessonId);
   const completedLessonIds = useTrajectoryStore((s) => s.completedLessonIds);
   const setActiveDrawer = useTrajectoryStore((s) => s.setActiveDrawer);
+  const startUiTour = useTrajectoryStore((s) => s.startUiTour);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
   const setGroundTrackOpen = useTrajectoryStore((s) => s.setGroundTrackOpen);
   const openRelativeMotionPlot = useTrajectoryStore((s) => s.openRelativeMotionPlot);
@@ -90,6 +91,37 @@ export const LessonsDrawer: React.FC = () => {
       </div>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
+        {/* Prominent Interactive UI Tour Card */}
+        <div
+          className="flex items-center justify-between gap-2.5 rounded-lg border p-3"
+          style={{
+            borderColor: 'var(--accent-primary)',
+            background: 'color-mix(in srgb, var(--accent-primary) 12%, var(--surface-elevated))',
+          }}
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color: 'var(--accent-primary)' }}>
+              <Compass className="h-3.5 w-3.5 shrink-0" />
+              <span>New here? Take the 60-Second UI Tour</span>
+            </div>
+            <p className="mt-0.5 text-[11px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+              Interactive spotlight walkthrough of every panel, camera view, burn control, and plot.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="lessons-start-ui-tour"
+            onClick={startUiTour}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold"
+            style={{
+              background: 'var(--accent-primary)',
+              color: '#070b14',
+            }}
+          >
+            <Compass className="h-3 w-3" /> Tour
+          </button>
+        </div>
+
         {GUIDED_LESSONS.map((lesson) => {
           const isCompleted = completedLessonIds.includes(lesson.id);
           const isActive = activeLessonId === lesson.id;
