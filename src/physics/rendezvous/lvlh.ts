@@ -9,7 +9,10 @@ import type {
 import { CELESTIAL_BODIES, DEG_TO_RAD, getBody } from '../constants/bodies';
 import { elementsToStateVector, stateVectorToElements } from '../kepler/coe';
 import { propagateUniversal } from '../kepler/universal';
-import { propagateWithLedger } from '../maneuvers/ledger';
+import {
+  propagateWithResolvedSeeds,
+  resolveLedgerSeeds,
+} from '../maneuvers/ledger';
 import {
   propagatePatchedConicsState,
   type PatchedConicsEvaluation,
@@ -148,6 +151,10 @@ export function sampleRelativeTrajectory(params: {
   } = params;
 
   const targetBody = getBody(targetInitial.bodyId);
+  const ledgerSeeds =
+    physicsModelId !== 'patched_conics' && chaserLedger.length > 0
+      ? resolveLedgerSeeds(chaserInitial, chaserLedger, targetBody)
+      : null;
 
   const evalChaser = (t: number): { state: StateVector; isPostBurn: boolean } => {
     if (physicsModelId === 'patched_conics') {
@@ -163,11 +170,13 @@ export function sampleRelativeTrajectory(params: {
       );
       return { state: prop.state, isPostBurn: hasFutureBurnBeforeT };
     }
-    const prop = propagateWithLedger(chaserInitial, chaserLedger, t, targetBody);
+    const state = ledgerSeeds
+      ? propagateWithResolvedSeeds(ledgerSeeds, t, targetBody.mu).state
+      : propagateUniversal(chaserInitial, t - chaserInitial.epochSec, targetBody.mu);
     const hasFutureBurnBeforeT = chaserLedger.some(
       (n) => n.burnEpochSec > simTimeSec && n.burnEpochSec <= t
     );
-    return { state: prop.state, isPostBurn: hasFutureBurnBeforeT };
+    return { state, isPostBurn: hasFutureBurnBeforeT };
   };
 
   const evalTarget = (t: number): StateVector =>

@@ -1,7 +1,10 @@
 import type { CelestialBody, ManeuverNode, StateVector } from '../types';
 import { RAD_TO_DEG } from '../constants/bodies';
 import { bcfToGeocentricLatLonAlt, bciToBcf } from '../frames/transforms';
-import { propagateWithLedger } from '../maneuvers/ledger';
+import {
+  propagateWithResolvedSeeds,
+  resolveLedgerSeeds,
+} from '../maneuvers/ledger';
 import { propagateUniversal } from '../kepler/universal';
 import { stateVectorToElements } from '../kepler/coe';
 
@@ -134,10 +137,13 @@ export function computeGroundTrackSeries(
     samplesPerOrbit?: number;
   }
 ): GroundTrackSeries {
-  const currentState =
-    ledger.length > 0
-      ? propagateWithLedger(initialState, ledger, refEpochSec, body).state
-      : propagateUniversal(initialState, refEpochSec - initialState.epochSec, body.mu);
+  const ledgerSeeds = ledger.length > 0 ? resolveLedgerSeeds(initialState, ledger, body) : null;
+  const evalAt = (t: number): StateVector =>
+    ledgerSeeds
+      ? propagateWithResolvedSeeds(ledgerSeeds, t, body.mu).state
+      : propagateUniversal(initialState, t - initialState.epochSec, body.mu);
+
+  const currentState = evalAt(refEpochSec);
 
   const coe = stateVectorToElements(currentState, body.mu);
   const basePeriod = coe.periodSec ?? 7200; // 2-hour window for open/hyperbolic trajectories
@@ -154,21 +160,13 @@ export function computeGroundTrackSeries(
   const pastPts: GroundTrackPoint[] = [];
   for (let i = 0; i <= pastCount; i++) {
     const t = refEpochSec - pastSpan + (i / pastCount) * pastSpan;
-    const st =
-      ledger.length > 0
-        ? propagateWithLedger(initialState, ledger, t, body).state
-        : propagateUniversal(initialState, t - initialState.epochSec, body.mu);
-    pastPts.push(stateToGroundPoint(st, body));
+    pastPts.push(stateToGroundPoint(evalAt(t), body));
   }
 
   const futurePts: GroundTrackPoint[] = [];
   for (let i = 0; i <= futureCount; i++) {
     const t = refEpochSec + (i / futureCount) * futureSpan;
-    const st =
-      ledger.length > 0
-        ? propagateWithLedger(initialState, ledger, t, body).state
-        : propagateUniversal(initialState, t - initialState.epochSec, body.mu);
-    futurePts.push(stateToGroundPoint(st, body));
+    futurePts.push(stateToGroundPoint(evalAt(t), body));
   }
 
   const current = stateToGroundPoint(currentState, body);

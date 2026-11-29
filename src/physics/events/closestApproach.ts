@@ -4,7 +4,10 @@ import type {
   ManeuverNode,
   StateVector,
 } from '../types';
-import { propagateWithLedger } from '../maneuvers/ledger';
+import {
+  propagateWithResolvedSeeds,
+  resolveLedgerSeeds,
+} from '../maneuvers/ledger';
 import { propagateUniversal } from '../kepler/universal';
 import { distance, norm, sub } from '../math/vec3';
 
@@ -26,9 +29,13 @@ export function computeClosestApproach(
 ): ClosestApproachResult {
   const safeHorizon = Math.max(1, horizonSec);
   const steps = Math.max(16, coarseSamples);
+  const ledgerSeeds =
+    chaserLedger.length > 0 ? resolveLedgerSeeds(chaserInitial, chaserLedger, body) : null;
 
   const evalSep = (t: number) => {
-    const c = propagateWithLedger(chaserInitial, chaserLedger, t, body).state;
+    const c = ledgerSeeds
+      ? propagateWithResolvedSeeds(ledgerSeeds, t, body.mu).state
+      : propagateUniversal(chaserInitial, t - chaserInitial.epochSec, body.mu);
     const tgt = propagateUniversal(targetInitial, t - targetInitial.epochSec, body.mu);
     const d = distance(c.r, tgt.r);
     return { t, d, c, tgt };

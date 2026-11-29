@@ -35,6 +35,7 @@ import { getOrbitalFrameBasis } from '../../physics/kepler/coe';
 import { getSystemRootBody, isEclipticSystem } from '../../physics/ephemeris/analytical';
 import type { CameraPresetId, DerivedSimulationView } from '../../state/types';
 import type { Vec3 } from '../../physics/types';
+import { measurePerf, recordPerfFrame, recordPerfSample } from '../../diagnostics/perfLogger';
 
 function createStarfield(): THREE.Points {
   const count = 1400;
@@ -574,6 +575,10 @@ export class ViewportEngine {
 
   private syncSceneFromStore(): void {
     if (this.disposed) return;
+    measurePerf('viewport.syncScene', () => this.syncSceneFromStoreInner());
+  }
+
+  private syncSceneFromStoreInner(): void {
     const state = this.store.getState();
     const { doc, viewport } = state;
     const focusBody = getBody(viewport.focusBodyId);
@@ -711,32 +716,38 @@ export class ViewportEngine {
       applyObliquity,
       visualRadiusScale: sunOverviewScale,
     });
-    this.multiBodyLayer.update(
-      doc.bodySystemId,
-      view,
-      ctx,
-      viewport.overlays,
-      viewport.theme,
-      palette,
-      this.camera,
-      this.viewportHeightPx
+    measurePerf('viewport.multiBodyLayer', () =>
+      this.multiBodyLayer.update(
+        doc.bodySystemId,
+        view,
+        ctx,
+        viewport.overlays,
+        viewport.theme,
+        palette,
+        this.camera,
+        this.viewportHeightPx
+      )
     );
-    this.opsLayer.update(
-      doc.bodySystemId,
-      view,
-      ctx,
-      viewport.overlays,
-      viewport.theme,
-      this.camera,
-      this.viewportHeightPx
+    measurePerf('viewport.opsLayer', () =>
+      this.opsLayer.update(
+        doc.bodySystemId,
+        view,
+        ctx,
+        viewport.overlays,
+        viewport.theme,
+        this.camera,
+        this.viewportHeightPx
+      )
     );
-    this.orbitLines.update(
-      view,
-      ctx,
-      palette,
-      this.camera,
-      viewport.overlays.labels,
-      this.viewportHeightPx
+    measurePerf('viewport.orbitLines', () =>
+      this.orbitLines.update(
+        view,
+        ctx,
+        palette,
+        this.camera,
+        viewport.overlays.labels,
+        this.viewportHeightPx
+      )
     );
 
     // Show body-centered COE geometric overlays when focused on the spacecraft's active body (not in CR3BP Co-Rotating view)
@@ -747,20 +758,24 @@ export class ViewportEngine {
         !(doc.bodySystemId === 'earth_moon_cr3bp' && viewport.cameraFrame === 'corotating'));
     this.overlays.group.visible = showLocalCoeOverlays;
     if (showLocalCoeOverlays) {
-      this.overlays.update(view, focusBody, ctx, viewport.overlays, spotlight, palette);
-      this.overlays.updateCameraScale(this.camera, this.viewportHeightPx);
+      measurePerf('viewport.overlays', () => {
+        this.overlays.update(view, focusBody, ctx, viewport.overlays, spotlight, palette);
+        this.overlays.updateCameraScale(this.camera, this.viewportHeightPx);
+      });
     }
 
-    this.maneuverGizmo.update(
-      view,
-      viewport.selectedNodeId,
-      viewport.activeBurnAxis,
-      viewport.overlays.labels,
-      viewport.presentationMode,
-      ctx,
-      palette,
-      this.camera,
-      this.viewportHeightPx
+    measurePerf('viewport.maneuverGizmo', () =>
+      this.maneuverGizmo.update(
+        view,
+        viewport.selectedNodeId,
+        viewport.activeBurnAxis,
+        viewport.overlays.labels,
+        viewport.presentationMode,
+        ctx,
+        palette,
+        this.camera,
+        this.viewportHeightPx
+      )
     );
   }
 
@@ -768,12 +783,13 @@ export class ViewportEngine {
     if (this.disposed) return;
     this.rafId = requestAnimationFrame(this.loop);
 
+    const frameStartMs = performance.now();
     const dtSec = Math.max(0, (nowMs - this.lastFrameMs) / 1000);
     this.lastFrameMs = nowMs;
 
     const state = this.store.getState();
     if (state.viewport.isPlaying && !state.activeTransaction) {
-      state.advanceClock(dtSec);
+      measurePerf('store.advanceClock', () => state.advanceClock(dtSec));
     }
 
     let controlsUpdated = false;
@@ -887,8 +903,23 @@ export class ViewportEngine {
     this.multiBodyLayer.updateCameraScale(this.camera, this.viewportHeightPx);
     this.opsLayer.updateCameraScale(this.camera, this.viewportHeightPx);
     this.proximityLvlhLayer.updateCameraScale(this.camera, this.viewportHeightPx);
+    const renderT0 = performance.now();
     this.renderer.render(this.scene, this.camera);
     this.labelRenderer.render(this.scene, this.camera);
+    recordPerfSample('viewport.webglRender', performance.now() - renderT0);
+
+    const latest = this.store.getState();
+    recordPerfFrame(performance.now() - frameStartMs, {
+      physicsModelId: latest.doc.physicsModelId,
+      bodySystemId: latest.doc.bodySystemId,
+      ledgerCount: latest.doc.maneuverLedger.length,
+      hasRpoTarget:
+        (latest.doc.rendezvousTargets?.length ?? 0) > 0 ||
+        Boolean(latest.doc.targetGhost?.renderMovingTarget),
+      isPlaying: latest.viewport.isPlaying,
+      proxViewMode: latest.viewport.proxViewMode,
+      groundTrackOpen: latest.viewport.groundTrackOpen,
+    });
   };
 
   dispose(): void {

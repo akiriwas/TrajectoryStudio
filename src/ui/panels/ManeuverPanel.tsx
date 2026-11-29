@@ -38,6 +38,10 @@ export const ManeuverPanel: React.FC = () => {
   const simTimeSec = useTrajectoryStore((s) => s.viewport.simTimeSec);
   const selectedNodeId = useTrajectoryStore((s) => s.viewport.selectedNodeId);
   const baselineGhost = useTrajectoryStore((s) => s.viewport.editingBaselineGhost);
+  const numericalCache = useTrajectoryStore((s) => s.viewport.numericalSegmentCache);
+  const activeStationId = useTrajectoryStore((s) => s.viewport.activeStationId);
+  const activeTargetId = useTrajectoryStore((s) => s.viewport.activeTargetId);
+  const rendezvousLookaheadOrbits = useTrajectoryStore((s) => s.viewport.rendezvousLookaheadOrbits);
   const dispatch = useTrajectoryStore((s) => s.dispatch);
   const selectNode = useTrajectoryStore((s) => s.selectNode);
   const beginTransaction = useTrajectoryStore((s) => s.beginTransaction);
@@ -50,8 +54,25 @@ export const ManeuverPanel: React.FC = () => {
   const [spawnPhaseDeg, setSpawnPhaseDeg] = useState(20);
 
   const view = useMemo(
-    () => computeDerivedView(doc, simTimeSec, baselineGhost),
-    [doc, simTimeSec, baselineGhost]
+    () =>
+      computeDerivedView(
+        doc,
+        simTimeSec,
+        baselineGhost,
+        numericalCache,
+        activeStationId,
+        activeTargetId,
+        rendezvousLookaheadOrbits
+      ),
+    [
+      doc,
+      simTimeSec,
+      baselineGhost,
+      numericalCache,
+      activeStationId,
+      activeTargetId,
+      rendezvousLookaheadOrbits,
+    ]
   );
 
   const locks = doc.meta.locks;

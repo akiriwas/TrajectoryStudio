@@ -3,7 +3,11 @@ import type { DerivedSimulationView, OrbitSnapshot, SimulationDocument } from '.
 import { getBody } from '../physics/constants/bodies';
 import { stateVectorToElements } from '../physics/kepler/coe';
 import { keplerianPropagator } from '../physics/propagators/keplerian';
-import { evaluateManeuverChain, propagateWithLedger } from '../physics/maneuvers/ledger';
+import {
+  evaluateManeuverChain,
+  propagateWithLedger,
+  type ManeuverChainEvaluation,
+} from '../physics/maneuvers/ledger';
 import { computeClosestApproach } from '../physics/events/closestApproach';
 import { propagateUniversal } from '../physics/kepler/universal';
 import { propagateSgp4State, sampleSgp4Trajectory } from '../physics/propagators/sgp4Adapter';
@@ -28,6 +32,7 @@ import { computeDragDiagnostics } from '../physics/propagators/atmosphere';
 import { computeRendezvousAnalysis } from '../physics/rendezvous/analysis';
 import { isTleStale, parseTleText } from '../physics/validation/tleParser';
 import { norm } from '../physics/math/vec3';
+import { measurePerf } from '../diagnostics/perfLogger';
 
 // Memoize Patched Conics chain evaluation so 60 FPS playback never re-runs SOI root-finding
 let cachedPatchedKey: string | null = null;
@@ -118,11 +123,125 @@ export function computeCurrentState(
   return propagateWithLedger(doc.initialState, doc.maneuverLedger, simTimeSec, body).state;
 }
 
+// Memoize Keplerian maneuver chain evaluation (independent of simTimeSec!) so 60 FPS playback
+// never re-samples 256-point curves for unchanged burn ledgers.
+let cachedManeuverChainArgs: {
+  initialState: StateVector;
+  ledger: SimulationDocument['maneuverLedger'];
+  bodyId: string;
+  nominalAngles: SimulationDocument['editorNominalAngles'];
+  result: ManeuverChainEvaluation;
+} | null = null;
+
+function getMemoizedManeuverChain(
+  doc: SimulationDocument,
+  body: CelestialBody
+): ManeuverChainEvaluation {
+  if (
+    cachedManeuverChainArgs &&
+    cachedManeuverChainArgs.initialState === doc.initialState &&
+    cachedManeuverChainArgs.ledger === doc.maneuverLedger &&
+    cachedManeuverChainArgs.bodyId === body.id &&
+    cachedManeuverChainArgs.nominalAngles === doc.editorNominalAngles
+  ) {
+    return cachedManeuverChainArgs.result;
+  }
+  const result = measurePerf('selectors.maneuverChain', () =>
+    evaluateManeuverChain(doc.initialState, doc.maneuverLedger, body, doc.editorNominalAngles)
+  );
+  cachedManeuverChainArgs = {
+    initialState: doc.initialState,
+    ledger: doc.maneuverLedger,
+    bodyId: body.id,
+    nominalAngles: doc.editorNominalAngles,
+    result,
+  };
+  return result;
+}
+
+// WeakMap cache for immutable target/ghost Keplerian orbit segments (zero re-sampling during playback!)
+const cachedGhostSegments = new WeakMap<StateVector, TrajectorySegment>();
+
+function getCachedKeplerSegment(state: StateVector): TrajectorySegment {
+  const existing = cachedGhostSegments.get(state);
+  if (existing) return existing;
+  const seg = keplerianPropagator.sampleTrajectory(state, getBody(state.bodyId));
+  cachedGhostSegments.set(state, seg);
+  return seg;
+}
+
+// Small LRU cache for computeDerivedView so ViewportEngine, TelemetryPanel, CoePanel, ManeuverPanel,
+// and GroundTrackPanel share the exact same DerivedSimulationView on every animation frame!
+interface DerivedViewCacheEntry {
+  doc: SimulationDocument;
+  simTimeSec: number;
+  editingBaselineGhost: OrbitSnapshot | null;
+  numericalCache: TrajectorySegment | null;
+  activeStationId: string | null;
+  activeTargetId: string | null;
+  rendezvousLookaheadOrbits: number;
+  result: DerivedSimulationView;
+}
+const derivedViewCache: DerivedViewCacheEntry[] = [];
+const MAX_DERIVED_VIEW_CACHE = 8;
+
 /**
  * Pure derived simulation view consumed by the 3D viewport, 2D ground track,
  * COE panel, Maneuver panel, and Math/Intuition bridge.
  */
 export function computeDerivedView(
+  doc: SimulationDocument,
+  simTimeSec: number,
+  editingBaselineGhost: OrbitSnapshot | null,
+  numericalCache: TrajectorySegment | null = null,
+  activeStationId: string | null = null,
+  activeTargetId: string | null = null,
+  rendezvousLookaheadOrbits = 2
+): DerivedSimulationView {
+  for (let i = derivedViewCache.length - 1; i >= 0; i--) {
+    const c = derivedViewCache[i]!;
+    if (
+      c.doc === doc &&
+      c.simTimeSec === simTimeSec &&
+      c.editingBaselineGhost === editingBaselineGhost &&
+      c.numericalCache === numericalCache &&
+      c.activeStationId === activeStationId &&
+      c.activeTargetId === activeTargetId &&
+      c.rendezvousLookaheadOrbits === rendezvousLookaheadOrbits
+    ) {
+      return c.result;
+    }
+  }
+
+  const result = measurePerf('selectors.computeDerivedView', () =>
+    computeDerivedViewUninstrumented(
+      doc,
+      simTimeSec,
+      editingBaselineGhost,
+      numericalCache,
+      activeStationId,
+      activeTargetId,
+      rendezvousLookaheadOrbits
+    )
+  );
+
+  derivedViewCache.push({
+    doc,
+    simTimeSec,
+    editingBaselineGhost,
+    numericalCache,
+    activeStationId,
+    activeTargetId,
+    rendezvousLookaheadOrbits,
+    result,
+  });
+  if (derivedViewCache.length > MAX_DERIVED_VIEW_CACHE) {
+    derivedViewCache.shift();
+  }
+  return result;
+}
+
+function computeDerivedViewUninstrumented(
   doc: SimulationDocument,
   simTimeSec: number,
   editingBaselineGhost: OrbitSnapshot | null,
@@ -143,7 +262,7 @@ export function computeDerivedView(
 
   const rendezvousTargetsView = rawMovingTargets.map((snapshot) => {
     const tgtBody = getBody(snapshot.state.bodyId);
-    const segment = keplerianPropagator.sampleTrajectory(snapshot.state, tgtBody);
+    const segment = getCachedKeplerSegment(snapshot.state);
     const currentState = propagateUniversal(
       snapshot.state,
       simTimeSec - snapshot.state.epochSec,
@@ -172,18 +291,20 @@ export function computeDerivedView(
       activeTargetEntry !== null &&
       (doc.physicsModelId === 'keplerian' || doc.physicsModelId === 'patched_conics');
     const rendezvous = canAnalyzeRpo
-      ? computeRendezvousAnalysis({
-          chaserInitial: doc.initialState,
-          chaserLedger: doc.maneuverLedger,
-          targetId: activeTargetEntry.snapshot.id,
-          targetLabel: activeTargetEntry.snapshot.label,
-          targetInitial: activeTargetEntry.snapshot.state,
-          simTimeSec,
-          lookaheadOrbits: rendezvousLookaheadOrbits,
-          bodySystemId: doc.bodySystemId,
-          physicsModelId: doc.physicsModelId,
-          patchedChain,
-        })
+      ? measurePerf('selectors.rendezvousAnalysis', () =>
+          computeRendezvousAnalysis({
+            chaserInitial: doc.initialState,
+            chaserLedger: doc.maneuverLedger,
+            targetId: activeTargetEntry.snapshot.id,
+            targetLabel: activeTargetEntry.snapshot.label,
+            targetInitial: activeTargetEntry.snapshot.state,
+            simTimeSec,
+            lookaheadOrbits: rendezvousLookaheadOrbits,
+            bodySystemId: doc.bodySystemId,
+            physicsModelId: doc.physicsModelId,
+            patchedChain,
+          })
+        )
       : null;
 
     return {
@@ -201,31 +322,29 @@ export function computeDerivedView(
               dragSegment ?? base.activeSegment
             )
           : null,
-      eclipse: computeEclipseAnalysis(base.currentState, base.activeSegment, doc.bodySystemId),
-      stationTracking: evaluateStationTracking(
-        activeStationId,
-        base.currentState,
-        base.segments,
-        doc.bodySystemId,
-        simTimeSec
+      eclipse: measurePerf('selectors.eclipse', () =>
+        computeEclipseAnalysis(base.currentState, base.activeSegment, doc.bodySystemId)
+      ),
+      stationTracking: measurePerf('selectors.stationTracking', () =>
+        evaluateStationTracking(
+          activeStationId,
+          base.currentState,
+          base.segments,
+          doc.bodySystemId,
+          simTimeSec
+        )
       ),
     };
   };
   const body: CelestialBody = getBody(doc.primaryBodyId);
 
   const baselineGhostSegment = editingBaselineGhost
-    ? keplerianPropagator.sampleTrajectory(
-        editingBaselineGhost.state,
-        getBody(editingBaselineGhost.state.bodyId)
-      )
+    ? getCachedKeplerSegment(editingBaselineGhost.state)
     : null;
 
   const pinnedGhostSegments = doc.pinnedGhosts.map((snapshot) => ({
     snapshot,
-    segment: keplerianPropagator.sampleTrajectory(
-      snapshot.state,
-      getBody(snapshot.state.bodyId)
-    ),
+    segment: getCachedKeplerSegment(snapshot.state),
   }));
 
   // 1. SGP4 TLE Mode (Dedicated propagator per ADR-10)
@@ -397,12 +516,7 @@ export function computeDerivedView(
   }
 
   // 4. Analytical Two-Body Keplerian + Chronological Maneuver Ledger
-  const chain = evaluateManeuverChain(
-    doc.initialState,
-    doc.maneuverLedger,
-    body,
-    doc.editorNominalAngles
-  );
+  const chain = getMemoizedManeuverChain(doc, body);
 
   let activeSegmentIndex = 0;
   let activeSeed = doc.initialState;
@@ -428,7 +542,7 @@ export function computeDerivedView(
 
   if (doc.targetGhost) {
     const tgtBody = getBody(doc.targetGhost.state.bodyId);
-    targetGhostSegment = keplerianPropagator.sampleTrajectory(doc.targetGhost.state, tgtBody);
+    targetGhostSegment = getCachedKeplerSegment(doc.targetGhost.state);
     if (doc.targetGhost.renderMovingTarget) {
       targetCurrentState = propagateUniversal(
         doc.targetGhost.state,
@@ -437,13 +551,15 @@ export function computeDerivedView(
       );
       const horizonSec =
         Math.max(elements.periodSec ?? 7200, targetGhostSegment.elements.periodSec ?? 7200) * 1.5;
-      closestApproach = computeClosestApproach(
-        doc.initialState,
-        doc.maneuverLedger,
-        doc.targetGhost.state,
-        simTimeSec,
-        horizonSec,
-        body
+      closestApproach = measurePerf('selectors.closestApproach', () =>
+        computeClosestApproach(
+          doc.initialState,
+          doc.maneuverLedger,
+          doc.targetGhost!.state,
+          simTimeSec,
+          horizonSec,
+          body
+        )
       );
     }
   }

@@ -12,6 +12,7 @@ import { sampleRelativeTrajectory } from '../../physics/rendezvous/lvlh';
 import { renderGroundTrackCanvas } from '../../renderer/groundtrack/GroundTrackRenderer';
 import { renderRelativeMotionCanvas } from '../../renderer/rendezvous/RelativeMotionRenderer';
 import { getReferenceUrl } from '../../reference/referenceData';
+import { measurePerf } from '../../diagnostics/perfLogger';
 
 const ORBIT_SPAN_OPTIONS = [1, 1.5, 2, 3];
 const SCALE_OPTIONS: readonly { label: string; km: number | null }[] = [
@@ -38,6 +39,7 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
 
   const doc = useTrajectoryStore((s) => s.doc);
   const simTimeSec = useTrajectoryStore((s) => s.viewport.simTimeSec);
+  const baselineGhost = useTrajectoryStore((s) => s.viewport.editingBaselineGhost);
   const numericalCache = useTrajectoryStore((s) => s.viewport.numericalSegmentCache);
   const theme = useTrajectoryStore((s) => s.viewport.theme);
   const futureOrbits = useTrajectoryStore((s) => s.viewport.groundTrackFutureOrbits);
@@ -60,13 +62,21 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
       computeDerivedView(
         doc,
         simTimeSec,
-        null,
+        baselineGhost,
         numericalCache,
         activeStationId,
         activeTargetId,
         rendezvousLookaheadOrbits
       ),
-    [doc, simTimeSec, numericalCache, activeStationId, activeTargetId, rendezvousLookaheadOrbits]
+    [
+      doc,
+      simTimeSec,
+      baselineGhost,
+      numericalCache,
+      activeStationId,
+      activeTargetId,
+      rendezvousLookaheadOrbits,
+    ]
   );
 
   const stationMarker = useMemo(() => {
@@ -97,11 +107,13 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
         ? currentInstantState
         : doc.initialState;
     const ledger = doc.physicsModelId === 'keplerian' ? doc.maneuverLedger : [];
-    return computeGroundTrackSeries(seedState, ledger, simTimeSec, body, {
-      futureOrbits,
-      pastFraction: 0.3,
-      samplesPerOrbit: 140,
-    });
+    return measurePerf('panel.groundTrackCompute', () =>
+      computeGroundTrackSeries(seedState, ledger, simTimeSec, body, {
+        futureOrbits,
+        pastFraction: 0.3,
+        samplesPerOrbit: 140,
+      })
+    );
   }, [bottomDrawerTab, doc, simTimeSec, currentInstantState, body, futureOrbits, isDisabledForBody]);
 
   const ghostTracks = useMemo(() => {
@@ -127,19 +139,21 @@ export const GroundTrackPanel: React.FC<{ heightPx: number }> = ({ heightPx }) =
     if (doc.physicsModelId !== 'keplerian' && doc.physicsModelId !== 'patched_conics') return null;
     const patchedChain =
       doc.physicsModelId === 'patched_conics' ? getMemoizedPatchedConicsChain(doc) : undefined;
-    return sampleRelativeTrajectory({
-      chaserInitial: doc.initialState,
-      chaserLedger: doc.maneuverLedger,
-      targetId: activeTargetEntry.snapshot.id,
-      targetLabel: activeTargetEntry.snapshot.label,
-      targetInitial: activeTargetEntry.snapshot.state,
-      simTimeSec,
-      lookaheadOrbits: rendezvousLookaheadOrbits,
-      bodySystemId: doc.bodySystemId,
-      physicsModelId: doc.physicsModelId,
-      patchedChain,
-      closestApproachEpochSec: derivedView.rendezvous?.closestApproach.epochSec ?? null,
-    });
+    return measurePerf('panel.relativeMotionSample', () =>
+      sampleRelativeTrajectory({
+        chaserInitial: doc.initialState,
+        chaserLedger: doc.maneuverLedger,
+        targetId: activeTargetEntry.snapshot.id,
+        targetLabel: activeTargetEntry.snapshot.label,
+        targetInitial: activeTargetEntry.snapshot.state,
+        simTimeSec,
+        lookaheadOrbits: rendezvousLookaheadOrbits,
+        bodySystemId: doc.bodySystemId,
+        physicsModelId: doc.physicsModelId,
+        patchedChain,
+        closestApproachEpochSec: derivedView.rendezvous?.closestApproach.epochSec ?? null,
+      })
+    );
   }, [
     bottomDrawerTab,
     activeTargetEntry,
