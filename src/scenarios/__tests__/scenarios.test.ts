@@ -108,9 +108,9 @@ describe('M3 Scenario Schema v1, URL Sharing Codec & Startup Precedence', () => 
   });
 });
 
-describe('All 21 Guided Interactive Lessons (L1–L21 across 5 Tracks) — Start Unsolved & Pass When Physically Solved', () => {
-  it('loads all 21 lessons cleanly in unsolved state', () => {
-    expect(GUIDED_LESSONS.length).toBe(21);
+describe('All 24 Guided Interactive Lessons (L1–L24 across 5 Tracks) — Start Unsolved & Pass When Physically Solved', () => {
+  it('loads all 24 lessons cleanly in unsolved state', () => {
+    expect(GUIDED_LESSONS.length).toBe(24);
     for (const lesson of GUIDED_LESSONS) {
       const doc = lesson.createDocument();
       const view = computeDerivedView(doc, doc.initialState.epochSec, null);
@@ -473,5 +473,51 @@ describe('All 21 Guided Interactive Lessons (L1–L21 across 5 Tracks) — Start
     const ev = lesson21.evaluate(view, store.getState().doc, EARTH);
     expect(ev.allPassed).toBe(true);
     expect(Math.abs(view.j2Rates!.argpDotDegPerDay)).toBeLessThan(0.02);
+  });
+
+  it('Lesson 22 (Talk to Svalbard) passes when tilted to polar 85° inclination at ~770 km LEO', () => {
+    const lesson22 = GUIDED_LESSONS[21]!;
+    const store = createTrajectoryStore(lesson22.createDocument());
+
+    store.getState().dispatch({ type: 'EDIT_COE', field: 'i', value: 85 * DEG_TO_RAD });
+    store.getState().dispatch({ type: 'EDIT_COE', field: 'a', value: EARTH.radius + 770_000 });
+
+    const view = computeDerivedView(store.getState().doc, 0, null, null, 'svalbard');
+    const ev = lesson22.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+    expect(view.stationTracking!.upcomingPasses.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('Lesson 23 (Beat Earth Eclipse) passes when oriented into Dawn-Dusk terminator (i=98°, RAAN=10°)', () => {
+    const lesson23 = GUIDED_LESSONS[22]!;
+    const store = createTrajectoryStore(lesson23.createDocument());
+
+    store.getState().dispatch({ type: 'EDIT_COE', field: 'i', value: 98 * DEG_TO_RAD });
+    store.getState().dispatch({ type: 'EDIT_COE', field: 'raan', value: 10 * DEG_TO_RAD });
+
+    const view = computeDerivedView(store.getState().doc, 0, null);
+    const ev = lesson23.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+    expect(view.eclipse!.sunlitFraction).toBeGreaterThanOrEqual(0.98);
+  });
+
+  it('Lesson 24 (Apollo 8 LOI-1 Capture) passes when firing ~-920 m/s Retrograde at 111 km Perilune', () => {
+    const lesson24 = GUIDED_LESSONS[23]!;
+    const doc0 = lesson24.createDocument();
+    const store = createTrajectoryStore(doc0);
+    const loiId = doc0.maneuverLedger[0]!.id;
+
+    store.getState().dispatch({
+      type: 'UPDATE_MANEUVER_NODE',
+      id: loiId,
+      dvVnb: [-920, 0, 0],
+    });
+
+    const view = computeDerivedView(store.getState().doc, doc0.initialState.epochSec, null);
+    const ev = lesson24.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+    const lastSeg = view.segments[view.segments.length - 1]!;
+    expect(lastSeg.bodyId).toBe('moon');
+    expect(lastSeg.isClosed).toBe(true);
   });
 });
