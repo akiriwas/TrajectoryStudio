@@ -108,9 +108,9 @@ describe('M3 Scenario Schema v1, URL Sharing Codec & Startup Precedence', () => 
   });
 });
 
-describe('All 24 Guided Interactive Lessons (L1–L24 across 5 Tracks) — Start Unsolved & Pass When Physically Solved', () => {
-  it('loads all 24 lessons cleanly in unsolved state', () => {
-    expect(GUIDED_LESSONS.length).toBe(24);
+describe('All 27 Guided Interactive Lessons (L1–L27 across 5 Tracks) — Start Unsolved & Pass When Physically Solved', () => {
+  it('loads all 27 lessons cleanly in unsolved state', () => {
+    expect(GUIDED_LESSONS.length).toBe(27);
     for (const lesson of GUIDED_LESSONS) {
       const doc = lesson.createDocument();
       const view = computeDerivedView(doc, doc.initialState.epochSec, null);
@@ -519,5 +519,69 @@ describe('All 24 Guided Interactive Lessons (L1–L24 across 5 Tracks) — Start
     const lastSeg = view.segments[view.segments.length - 1]!;
     expect(lastSeg.bodyId).toBe('moon');
     expect(lastSeg.isClosed).toBe(true);
+  });
+
+  it('Lesson 25 (Apollo 11 LOR in Moon SOI) passes with +23.4 m/s Prograde docking brake at Apolune', () => {
+    const lesson25 = GUIDED_LESSONS[24]!;
+    const doc0 = lesson25.createDocument();
+    const store = createTrajectoryStore(doc0);
+    const brakeId = doc0.maneuverLedger[0]!.id;
+
+    store.getState().dispatch({
+      type: 'UPDATE_MANEUVER_NODE',
+      id: brakeId,
+      dvVnb: [23.4, 0, 0],
+    });
+
+    const view = computeDerivedView(store.getState().doc, 0, null);
+    const ev = lesson25.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+    expect(view.rendezvous!.closestApproach.distanceMeters).toBeLessThan(1_000);
+    expect(view.rendezvous!.closestApproach.relativeSpeedMps).toBeLessThan(2.0);
+  });
+
+  it('Lesson 26 (2:1 Safety Ellipse Football) FAILS Prograde & Radial-Out, but PASSES pure -3.4 m/s Radial-In!', () => {
+    const lesson26 = GUIDED_LESSONS[25]!;
+    const doc0 = lesson26.createDocument();
+    const store = createTrajectoryStore(doc0);
+    const pulseId = doc0.maneuverLedger[0]!.id;
+
+    // 1. Prograde ruins period match -> FAILS
+    store.getState().dispatch({ type: 'UPDATE_MANEUVER_NODE', id: pulseId, dvVnb: [3.4, 0, 0] });
+    expect(
+      lesson26.evaluate(computeDerivedView(store.getState().doc, 0, null), store.getState().doc, EARTH).allPassed
+    ).toBe(false);
+
+    // 2. Radial-Out loops away behind the station -> FAILS AE wrap range
+    store.getState().dispatch({ type: 'UPDATE_MANEUVER_NODE', id: pulseId, dvVnb: [0, 0, 3.4] });
+    expect(
+      lesson26.evaluate(computeDerivedView(store.getState().doc, 0, null), store.getState().doc, EARTH).allPassed
+    ).toBe(false);
+
+    // 3. Radial-In (-3.4 m/s) wraps cleanly around the station outside the 4x2 km AE -> PASSES!
+    store.getState().dispatch({ type: 'UPDATE_MANEUVER_NODE', id: pulseId, dvVnb: [0, 0, -3.4] });
+    const viewPass = computeDerivedView(store.getState().doc, 0, null);
+    const evPass = lesson26.evaluate(viewPass, store.getState().doc, EARTH);
+    expect(evPass.allPassed).toBe(true);
+    expect(viewPass.rendezvous!.closestApproach.distanceMeters).toBeGreaterThan(2_100);
+    expect(viewPass.rendezvous!.closestApproach.distanceMeters).toBeLessThan(4_500);
+  });
+
+  it('Lesson 27 (Co-Elliptic Approach & TI Burn) passes with +4.2 m/s Prograde TI burn into < 1 km intercept', () => {
+    const lesson27 = GUIDED_LESSONS[26]!;
+    const doc0 = lesson27.createDocument();
+    const store = createTrajectoryStore(doc0);
+    const tiId = doc0.maneuverLedger[0]!.id;
+
+    store.getState().dispatch({
+      type: 'UPDATE_MANEUVER_NODE',
+      id: tiId,
+      dvVnb: [4.23, 0, 0],
+    });
+
+    const view = computeDerivedView(store.getState().doc, 0, null);
+    const ev = lesson27.evaluate(view, store.getState().doc, EARTH);
+    expect(ev.allPassed).toBe(true);
+    expect(view.rendezvous!.closestApproach.distanceMeters).toBeLessThan(500);
   });
 });

@@ -50,31 +50,21 @@ See **[USER_GUIDE.md](./USER_GUIDE.md)** for step-by-step usage instructions, ke
 ### 3. Live KaTeX Math Bridge, Anchored Reference Guide & Natural Earth Ground Track
 - **Live Intuition & Math Panel:** Real-time plain-English feedback, live post-burn/post-flyby comparison deltas ($\Delta Pe, \Delta Ap, \Delta T, \Delta i, \Delta e, \Delta\varepsilon$), and synchronous offline KaTeX equations (Vis-Viva, Specific Energy, Kepler's 3rd Law, Angular Momentum, Polar Conic, and VNB flight-path angle $\gamma$).
 - **Click-to-Learn Reference Guide:** Every telemetry card, delta chip, equation header, and variable chip opens a dedicated offline **`?view=reference#<anchor>`** explanation tab scrolled straight to that concept.
-- **Synchronized 2D Ground Track (`G`):** Resizable, 100% offline **Natural Earth 110m Equirectangular (Plate Carrée)** projection (`d3-geo` + `world-atlas`) with interior borders, spherical anti-meridian clipping, sub-satellite visibility footprint, configurable future tracks (`1×`–`3×` orbits), and a matching `2048×1024` 3D Earth texture. Non-Earth bodies render a clean body-tinted lat/lon graticule.
+- **Synchronized 2D Ground Track (`G`):** Resizable, 100% offline **Natural Earth 110m Equirectangular (Plate Carrée)** projection (`d3-geo` + `world-atlas`) with interior borders, spherical anti-meridian clipping, sub-satellite visibility footprint, configurable future tracks (`1×`–`3×` orbits), and a matching `2048×1024` 3D Earth texture. The Moon renders a 100% offline procedural selenographic map of real IAU lunar maria & ray craters (`Oceanus Procellarum`, `Imbrium`, `Serenitatis`, `Tranquillitatis`, `Tycho`, `Copernicus`, `South Pole–Aitken`) shared 1:1 between 3D and 2D views.
 
-### 4. Guided Interactive Lessons (15 Lessons) & Educator Tools
-- **7 Core Lessons (Beginner & Intermediate):**
-  1. *Shape & Size ($a, e$)*
-  2. *Tilting & Twisting in 3D ($i, \Omega, \omega$)*
-  3. *Your First Burn: Circularize!*
-  4. *The Hohmann Transfer (LEO $\to$ GEO)*
-  5. *Why Plane Changes Are Expensive*
-  6. *Ground Tracks: Park Over One Longitude (GEO)*
-  7. *Phasing & Orbital Rendezvous* (with live moving target spacecraft & closest-approach solver)
-- **8 Advanced Lessons:**
-  8. *Sun-Synchronous Orbit ($J_2$ Precession)*
-  9. *Lunar Gravity-Assist Flyby (Patched Conics)*
-  10. *Interplanetary Slingshot (Earth $\to$ Mars)*
-  11. *Lagrange Points & $L_4$ Trojan Stability (CR3BP)*
-  12. *Station-Keeping Against Atmospheric Drag (LEO)*
-  13. *Apollo Trans-Earth Injection: Fly Home from the Moon!*
-  14. *Artemis III: Orion $\to$ Starship HLS LEO Rendezvous*
-  15. *Proximity Ops: The Counter-Intuitive V-Bar Hop*
+### 4. Interactive UI Tour, Guided Curriculum (27 Lessons / 5 Tracks) & Educator Tools
+- **8-Stop Interactive UI Tour (`UI Tour`) & On-Demand `Show me` Spotlights:** Prominent **UI Tour** button in the Top Bar and Lessons Drawer walks new learners across the entire workbench with an SVG-cutout spotlight overlay. Inside every lesson, every step offers an opt-in **`Show me`** beacon that auto-opens the right dock/tab and highlights the exact slider, readout, or button without interrupting active play.
+- **27 Progressive Guided Lessons organized across 5 Learning Tracks** (with filter pills & per-track progress tracking):
+  - **Fundamentals (4):** *1. Shape & Size ($a, e$)* · *2. Tilting & Twisting in 3D ($i, \Omega, \omega$)* · *3. Your First Burn: Circularize!* · *16. Coming Home: The De-Orbit Burn*
+  - **Maneuvers & Transfers (6):** *4. Hohmann Transfer (LEO $\to$ GEO)* · *5. Why Plane Changes Are Expensive* · *17. Escape Velocity & The Oberth Effect* · *18. Radial Burns: Twisting an Orbit in Place* · *19. Real-World GTO $\to$ GEO: The Combined Burn Trick* · *20. Beating Hohmann: The Bi-Elliptic Transfer*
+  - **Mission Ops & Ground Tracks (6):** *6. Park Over One Longitude (GEO)* · *8. Sun-Synchronous Orbit ($J_2$ Precession)* · *12. Station-Keeping Against Atmospheric Drag (LEO)* · *21. The Molniya Orbit ($63.4^\circ$ Critical Inclination)* · *22. Ground Station Pass: Talk to Svalbard!* · *23. Survive the Dark: Beat Earth's Eclipse!*
+  - **Rendezvous & Proximity Ops (6):** *7. Phasing & Orbital Rendezvous* · *14. Artemis III: Orion $\to$ Starship HLS LEO Rendezvous* · *15. Proximity Ops: The Counter-Intuitive V-Bar Hop* · *25. Apollo 11: Lunar Orbit Rendezvous (Moon SOI)* · *26. Inspect the Station: The 2:1 Safety Ellipse ("Football")* · *27. Co-Elliptic Approach & Terminal Initiation (TI Burn)*
+  - **Lunar & Deep Space (5):** *9. Lunar Gravity-Assist Flyby* · *10. Interplanetary Slingshot (Earth $\to$ Mars)* · *11. Lagrange Points & $L_4$ Trojan Stability (CR3BP)* · *13. Apollo Trans-Earth Injection (TEI Return)* · *24. Lunar Orbit Insertion: Capturing Apollo 8 (LOI-1)*
 - **Educator Scenario Builder (`Author`) & Stateless Sharing (`Share`):** Customize titles/instructions, pin static or moving targets, enforce granular dispatcher-level control locks, and distribute via compressed **`#s=...` URLs** (with 4,000-char safety guard) or Zod-validated **`.trajectory.json`** files—zero backend required.
 
 ### 5. Orbital Rendezvous & Proximity Operations (RPO) Pack
 - **Multi-Target Rendezvous & Phasing (Earth LEO & Moon SOI):** Track multiple simultaneous target spacecraft (e.g., NASA's restructured **Artemis III** mission: **Orion `555 km` → Blue Origin Blue Moon Mk2 `440 km` & SpaceX Starship V3 HLS `381 km`** in a shared `33°` LEO plane, **Crew Dragon → ISS**, and **Apollo 11 Lunar Orbit Rendezvous** in Moon SOI). Includes live Closest Approach (CA) time/distance/relative-speed telemetry, KSP-style dual 3D CA intercept chevrons with dashed miss-vector line, **`Match Vel @ CA`** one-click braking burn, configurable `1×–5×` orbit lookahead, and an in-panel **Target Spawner** (`+ Target` by altitude & phase angle).
-- **2D Target-Centered `V-Bar / R-Bar` Relative Motion Plot:** Live exact nonlinear RIC/LVLH Canvas 2D relative motion plot (docked alongside the 2D Ground Track) featuring NASA's **`4×2 km` Approach Ellipsoid (AE)**, **`200 m` Keep-Out Sphere (KOS)**, pre-/post-burn relative trajectory curves, live Chaser & CA markers, and `1×–4×` orbit horizon controls.
+- **Zoomable & Pannable 2D Target-Centered `V-Bar / R-Bar` Relative Motion Plot:** Live exact nonlinear RIC/LVLH Canvas 2D relative motion plot (docked alongside the 2D Ground Track) with mouse-wheel zoom (`150 m`–`10,000 km`), drag-to-pan, double-click reset, `Now` auto-approach framing, `300m` sub-km preset, NASA's **`4×2 km` Approach Ellipsoid (AE)**, **`200 m` Keep-Out Sphere (KOS)**, pre-/post-burn relative trajectory curves, live Chaser & CA markers, and `1×–4×` orbit horizon controls.
 - **Floating-Origin 3D Target LVLH Proximity Camera (`3D LVLH Prox`):** Locks the 3D viewport directly onto the active Target spacecraft at the origin (`1 scene unit = 1 km`, zero floating-point jitter down to `80 m`) with 3D translucent **Approach Ellipsoid**, **Keep-Out Sphere**, color-coded **`+V-Bar` / `+R-Bar` / `+C-Bar`** axes, and full 3D relative approach curves.
 - **Interactive Clohessy–Wiltshire (CW) 2-Burn Targeting & Live Math:** Within `< 250 km` proximity, pick a transfer time (`15m | 30m | 45m | 60m`) to inspect analytical CW $\Delta v_1 + \Delta v_2$ budgets and apply a full 2-burn intercept + arrival velocity-matching plan atomically (with full Undo/Redo and live KaTeX Clohessy–Wiltshire & LVLH Reference Guide entries).
 
@@ -92,7 +82,7 @@ Toggle **`Basic / Advanced`** in the top bar to unlock **`Presets / TLE`**, mult
 - **Idealized CR3BP & General N-Body (`RK45` + 4th-Order Symplectic Yoshida):** Circular coplanar Earth–Moon CR3BP in the Web Worker with analytical **$L_1$–$L_5$ Lagrange points**, live **Jacobi Constant ($C_J$)** conservation diagnostics, and one-click **`Co-Rotating | Inertial`** frame switching.
 
 ### 8. Viewport Quality of Life, Classroom Modes & Diagnostics
-- **Screen-Constant 3D Markers:** Spacecraft, apsis/node pips, intercept chevrons, ground stations, Lagrange markers, and the 3D VNB gizmo maintain a crisp, constant apparent size in screen pixels across every zoom level (from full Solar System views down to `80 m` docking close-ups).
+- **Planet-Aware Chase Camera & Screen-Constant 3D Markers:** Continuous orbital-frame Chase camera with $C^1$-smooth planetary collision & line-of-sight occlusion avoidance; spacecraft, apsis/node pips, intercept chevrons, ground stations, Lagrange markers, and the 3D VNB gizmo maintain a crisp, constant apparent size in screen pixels across every zoom level (from full Solar System views down to `80 m` docking close-ups).
 - **Dual Themes & Presentation Mode (`P`):** Mission-Control **Dark Space** and Print-Friendly High-Contrast **Light Diagram** mode (WCAG 2.1 AA contrast), plus uncluttered Presentation Mode and `prefers-reduced-motion` support.
 - **Client-Side Diagnostic Logging & About Modal:** Built-in ring-buffer diagnostics for Web Worker / runtime events with one-click **Download Diagnostics Log** in error banners and the **About** dialog (plus automatic dev-server logging to `logs/trajectory-studio.log`).
 
@@ -100,7 +90,7 @@ Toggle **`Basic / Advanced`** in the top bar to unlock **`Presets / TLE`**, mult
 
 ## Physics Verification & Benchmarks
 
-All astrodynamics math runs in pure `Float64` SI units inside `src/physics/` (zero React, Three.js, or DOM imports) and is verified automatically on every build (`68/68` Vitest tests):
+All astrodynamics math runs in pure `Float64` SI units inside `src/physics/` (zero React, Three.js, or DOM imports) and is verified automatically on every build (`88/88` Vitest tests):
 
 | Verification Benchmark | Reference / Method | Verified Tolerance |
 | :--- | :--- | :--- |
@@ -122,7 +112,7 @@ All astrodynamics math runs in pure `Float64` SI units inside `src/physics/` (ze
 
 - **Strict 4-Layer Separation:**
   - `src/physics/` — Pure TypeScript `Float64` astrodynamics core (zero UI/Three.js/DOM).
-  - `src/state/` & `src/scenarios/` — Canonical Zustand `SimulationDocument`, lock-enforcing command dispatcher, Undo/Redo, derived selectors, Zod v1 schema, URL codec, 26 presets & 15-lesson curriculum.
+  - `src/state/` & `src/scenarios/` — Canonical Zustand `SimulationDocument`, lock-enforcing command dispatcher, Undo/Redo, derived selectors, Zod v1 schema, URL codec, 26 presets & 27-lesson / 5-track curriculum.
   - `src/workers/` — ES Module Web Worker for off-thread `j2_rk45`, `nbody_rk45`, and `nbody_yoshida` with zero-copy `Float64Array` buffer transfer and stale-job cancellation.
   - `src/renderer/` & `src/ui/` — Imperative Three.js WebGL2 viewport (`OrbitControls`, `CSS2DRenderer`, floating-origin scaling, screen-constant markers), offline `d3-geo` Canvas 2D ground track, 2D/3D LVLH relative motion renderers, and React 18 + Tailwind CSS v4 workbench.
 - **Stack:** Vite 6 · TypeScript 5 (`strict`) · React 18 · Tailwind CSS v4 · Three.js · Zustand · KaTeX · `d3-geo` + `world-atlas` · `satellite.js` · Zod · `lz-string` · Vitest · Playwright.
@@ -155,13 +145,13 @@ npm run preview -- --host
 # Strict TypeScript check
 npm run typecheck
 
-# 68 Headless Physics V&V Benchmarks, State Machine & 15-Lesson Tests (Vitest)
+# 88 Headless Physics V&V Benchmarks, State Machine & 27-Lesson Tests (Vitest)
 npm test
 
 # Production static bundle build
 npm run build
 
-# 10 Browser WebGL2 End-to-End Suites (Playwright + Chromium)
+# 11 Browser WebGL2 End-to-End Suites (Playwright + Chromium)
 npm run test:e2e
 ```
 

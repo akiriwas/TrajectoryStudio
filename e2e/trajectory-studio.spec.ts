@@ -629,6 +629,23 @@ test.describe('TrajectoryStudio M1 & M2 E2E Smoke & Interaction Tests', () => {
     await loiPro.press('Enter');
     await expect(page.getByTestId('lesson-complete-banner')).toBeVisible();
 
+    // 5. Sprint 4: Filter RPO track (6 lessons), launch & solve Lesson 27 (Co-Elliptic TI Burn)!
+    await page.getByTestId('btn-lessons').click();
+    await page.getByTestId('track-filter-rpo').click();
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: 'test-results/sprint4-rpo-track.png' });
+    await expect(page.getByTestId('launch-lesson-25-apollo-11-lor')).toBeVisible();
+    await expect(page.getByTestId('launch-lesson-26-safety-ellipse')).toBeVisible();
+    await expect(page.getByTestId('launch-lesson-27-coelliptic-ti')).toBeVisible();
+
+    await page.getByTestId('launch-lesson-27-coelliptic-ti').click();
+    await expect(page.getByTestId('relative-motion-canvas')).toBeVisible();
+    const tiPro = page.getByLabel('Prograde numeric value (m/s)');
+    await tiPro.click();
+    await tiPro.fill('4.23');
+    await tiPro.press('Enter');
+    await expect(page.getByTestId('lesson-complete-banner')).toBeVisible();
+
     expect(consoleErrors).toEqual([]);
   });
 });
